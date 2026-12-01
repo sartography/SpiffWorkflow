@@ -1,4 +1,4 @@
-# Copyright (C) 2023 Sartography
+# Copyright (C) 2023, 2026 Sartography
 #
 # This file is part of SpiffWorkflow.
 #
@@ -18,11 +18,12 @@
 # 02110-1301  USA
 
 import ast
+from hashlib import sha256
+
+from lxml import etree
 
 from SpiffWorkflow.bpmn.parser.node_parser import NodeParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
-
-from SpiffWorkflow.bpmn.parser.util import xpath_eval
 
 from SpiffWorkflow.dmn.specs.model import (
     Decision,
@@ -63,8 +64,10 @@ class DMNParser(NodeParser):
         self.decision = None
         self.svg = svg
         self.filename = filename
+        self._source_digest = None
 
     def parse(self):
+        self._source_digest = self._digest()
         self.decision = self._parse_decision(self.xpath('.//dmn:decision'))
 
     @property
@@ -72,7 +75,7 @@ class DMNParser(NodeParser):
         """
         Returns the process ID
         """
-        return self.xpath('dmn:decision[1]')[0].get('id')
+        return self._id(self.xpath('dmn:decision[1]')[0])
 
     def get_name(self):
         """
@@ -92,114 +95,108 @@ class DMNParser(NodeParser):
 
         decision_element = decision_elements[0]
 
-        decision = Decision(decision_element.attrib['id'],
-                            decision_element.attrib.get('name', ''))
-
-        # Parse decision tables
-        self._parse_decision_tables(decision, decision_element)
-
+        decision = Decision(self._id(decision_element), decision_element.get('name', ''))
+        decision.decisionTables = [self._parse_table(decision, table)
+                                   for table in decision_element.findall('dmn:decisionTable', self.nsmap)]
         return decision
 
-    def _parse_decision_tables(self, decision, decisionElement):
-        for decision_table_element in decisionElement.findall('dmn:decisionTable', namespaces=self.nsmap):
-            name = decision_table_element.attrib.get('name', '')
-            hitPolicy = decision_table_element.attrib.get('hitPolicy', 'UNIQUE').upper()
-            decision_table = DecisionTable(decision_table_element.attrib['id'],
-                                           name, hitPolicy)
-            decision.decisionTables.append(decision_table)
+    def _id(self, node):
+        # An XPath locator is local to this XML revision. '@' cannot start an XML ID.
+        if 'id' in node.attrib:
+            return node.get('id')
+        return f'@{self._source_digest or self._digest()}:{etree.ElementTree(self.node).getpath(node)}'
 
-            # parse inputs
-            self._parse_inputs_outputs(decision_table, decision_table_element)
+    def _digest(self):
+        return sha256(etree.tostring(self.node, encoding='utf-8', with_tail=False)).hexdigest()
 
-    def _parse_inputs_outputs(self, decisionTable,
-                              decisionTableElement):
-        rule_counter = 0
-        for element in decisionTableElement:
-            if element.tag.endswith('input'):
-                e_input = self._parse_input(element)
-                decisionTable.inputs.append(e_input)
-            elif element.tag.endswith('output'):
-                output = self._parse_output(element)
-                decisionTable.outputs.append(output)
-            elif element.tag.endswith('rule'):
-                rule_counter += 1
-                rule = self._parse_rule(decisionTable, element, rule_counter)
-                decisionTable.rules.append(rule)
-            else:
+    def _text(self, node, path, default=None):
+        child = node.find(path, self.nsmap)
+        return child.text if child is not None else default
+
+    def _expression(self, node, path):
+        child = node.find(path, self.nsmap)
+        if child is None:
+            return None, None
+        return self._text(child, 'dmn:text'), child.get('expressionLanguage')
+
+    def _parse_table(self, decision, table):
+        inputs, outputs, rows, annotations = [], [], [], []
+        for element in table:
+            if not isinstance(element.tag, str):
+                continue
+            tag = etree.QName(element).localname
+            if tag == 'input':
+                inputs.append(self._parse_input(element))
+            elif tag == 'output':
+                outputs.append(self._parse_output(element))
+            elif tag == 'annotation':
+                annotations.append(element.get('name'))
+            elif tag == 'rule':
+                rows.append(self._parse_rule(element, inputs, outputs, len(rows) + 1, decision.id))
+            elif tag not in ('description', 'extensionElements'):
+                raise ValidationException(f'Unknown type in decision table: {element.tag!r}',
+                                          node=element, file_name=self.filename)
+        try:
+            return DecisionTable(
+                self._id(table), table.get('name', ''), table.get('hitPolicy', 'UNIQUE').upper(),
+                tuple(inputs), tuple(outputs), tuple(rows), decision_id=decision.id,
+                decision_name=decision.name, model_namespace=self.node.get('namespace'),
+                source_digest=self._source_digest, expression_language=self.node.get('expressionLanguage'),
+                aggregation=table.get('aggregation'), description=self._text(table, 'dmn:description', ''),
+                annotations=tuple(annotations))
+        except ValueError as exc:
+            raise ValidationException(str(exc), node=table, file_name=self.filename) from exc
+
+    def _parse_input(self, node):
+        expression = node.find('dmn:inputExpression', self.nsmap)
+        values, values_language = self._expression(node, 'dmn:inputValues')
+        return Input(
+            self._id(node), node.get('label', ''), node.get('name', ''),
+            self._text(node, 'dmn:inputExpression/dmn:text'),
+            expression.get('typeRef', '') if expression is not None else None,
+            input_values=values, values_language=values_language,
+            expression_language=expression.get('expressionLanguage') if expression is not None else None,
+            description=self._text(node, 'dmn:description', ''))
+
+    def _parse_output(self, node):
+        values, values_language = self._expression(node, 'dmn:outputValues')
+        default, default_language = self._expression(node, 'dmn:defaultOutputEntry')
+        return Output(
+            self._id(node), node.get('label', ''), node.get('name', ''), node.get('typeRef', ''),
+            output_values=values, default_output_entry=default,
+            values_language=values_language, default_language=default_language,
+            description=self._text(node, 'dmn:description', ''))
+
+    def _parse_rule(self, node, inputs, outputs, position, decision_id):
+        rule_id = self._id(node)
+
+        def cells(kind, columns):
+            entries = node.findall(f'dmn:{kind}Entry', self.nsmap)
+            if len(entries) > len(columns):
+                extra = self._id(entries[len(columns)])
                 raise ValidationException(
-                    'Unknown type in decision table: %r' % element.tag,
-                    node=element, file_name=self.filename)
+                    f"Decision {decision_id!r}, row {rule_id!r}: no {kind} column for cell {extra!r}",
+                    node=node, file_name=self.filename)
+            return zip(entries, columns)
 
-    def _parse_input(self, input_element):
-        type_ref = None
-        xpath = xpath_eval(input_element, self.nsmap)
-        expression = None
-        for input_expression in xpath('dmn:inputExpression'):
-            type_ref = input_expression.attrib.get('typeRef', '')
-            expression_node = input_expression.find('dmn:text', namespaces=self.nsmap)
-            if expression_node is not None:
-                expression = expression_node.text
+        return Rule(
+            rule_id, position, self._text(node, 'dmn:description', ''),
+            tuple(self._input_entry(entry, col) for entry, col in cells('input', inputs)),
+            tuple(self._output_entry(entry, col) for entry, col in cells('output', outputs)),
+            tuple(self._text(entry, 'dmn:text') for entry in node.findall('dmn:annotationEntry', self.nsmap)))
 
-        return Input(input_element.attrib['id'],
-                     input_element.attrib.get('label', ''),
-                     input_element.attrib.get('name', ''),
-                     expression,
-                     type_ref)
+    def _input_entry(self, node, column):
+        text = self._text(node, 'dmn:text')
+        return InputEntry(self._id(node), column, self._text(node, 'dmn:description', ''),
+                          (None if text == '-' else text,), text, node.get('expressionLanguage'))
 
-    def _parse_output(self, outputElement):
-        output = Output(outputElement.attrib['id'],
-                        outputElement.attrib.get('label', ''),
-                        outputElement.attrib.get('name', ''),
-                        outputElement.attrib.get('typeRef', ''))
-        return output
-
-    def _parse_rule(self, decisionTable, ruleElement, rowNumber):
-        rule = Rule(ruleElement.attrib['id'])
-        rule.row_number = rowNumber
-        input_idx = 0
-        output_idx = 0
-        for child in ruleElement:
-            # Load description
-            if child.tag.endswith('description'):
-                rule.description = child.text
-
-            # Load input entries
-            elif child.tag.endswith('inputEntry'):
-                input_entry = self._parse_input_output_element(decisionTable,
-                                                               child,
-                                                               InputEntry,
-                                                               input_idx)
-                rule.inputEntries.append(input_entry)
-                input_idx += 1
-
-            # Load output entries
-            elif child.tag.endswith('outputEntry'):
-                output_entry = self._parse_input_output_element(decisionTable,
-                                                                child,
-                                                                OutputEntry,
-                                                                output_idx)
-                rule.outputEntries.append(output_entry)
-                output_idx += 1
-
-        return rule
-
-    def _parse_input_output_element(self, decision_table, element, cls, idx):
-        input_or_output = (decision_table.inputs if cls == InputEntry else decision_table.outputs)[idx]
-        entry = cls(element.attrib['id'], input_or_output)
-        for child in element:
-            if child.tag.endswith('description'):
-                entry.description = child.text
-            elif child.tag.endswith('text'):
-                entry.text = child.text
-        if cls == InputEntry:
-            # DMN renders 'no input specification' with '-'; assume this is intended if somebody has added '-'
-            entry.lhs.append(entry.text if entry.text != '-' else None)
-        elif cls == OutputEntry:
-            if entry.text and entry.text != '':
-                try:
-                    ast.parse(entry.text)
-                except Exception as e:
-                    raise ValidationException(
-                        "Malformed Output Expression '%s'. %s " % (entry.text, str(e)),
-                        node=element, file_name=self.filename)
-        return entry
+    def _output_entry(self, node, column):
+        text = self._text(node, 'dmn:text', '')
+        if text:
+            try:
+                ast.parse(text)
+            except (SyntaxError, ValueError) as exc:
+                raise ValidationException(f"Malformed Output Expression '{text}'. {exc} ",
+                                          node=node, file_name=self.filename) from exc
+        return OutputEntry(self._id(node), column, self._text(node, 'dmn:description', ''),
+                           text, node.get('expressionLanguage'))

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 Sartography. SPDX-License-Identifier: LGPL-3.0-or-later -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             name="Routing" namespace="urn:routing" expressionLanguage="python">
+  <decision id="route" name="Route an order">
+    <decisionTable id="routes" hitPolicy="PRIORITY">
+      <description>Route selection</description>
+      <input id="region" label="Region">
+        <description>Delivery region</description>
+        <inputExpression typeRef="string" expressionLanguage="python"><text>order.region</text></inputExpression>
+        <inputValues><text>"East", "West"</text></inputValues>
+      </input>
+      <output id="service" name="service" typeRef="string">
+        <outputValues expressionLanguage="python"><text>"High, urgent", "Normal"</text></outputValues>
+        <defaultOutputEntry expressionLanguage="python"><text>"Normal"</text></defaultOutputEntry>
+      </output>
+      <annotation name="Reason"/>
+      <rule id="r9">
+        <description>East coast deliveries</description>
+        <inputEntry id="east"><description>Exact match</description><text>"East"</text></inputEntry>
+        <outputEntry id="urgent"><text>"High, urgent"</text></outputEntry>
+        <annotationEntry><text>Use the express route</text></annotationEntry>
+      </rule>
+      <rule id="r2">
+        <inputEntry expressionLanguage="python"><text>-</text></inputEntry>
+        <outputEntry><text>"Normal"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
