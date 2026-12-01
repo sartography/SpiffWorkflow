@@ -108,6 +108,24 @@ class DecisionTableSnapshotTest(unittest.TestCase):
         self.assertEqual(table.rules[0].inputEntries, ())
         self.assertEqual(self.codec.decision_table_to_dict(table), old)
 
+    def test_xml_rule_cells_must_match_declared_columns(self):
+        for kind, column in (('input', 'region'), ('output', 'service')):
+            root = etree.fromstring(self.xml)
+            row = root.find(".//{*}rule[@id='r9']")
+            cell = row.find(f'{{*}}{kind}Entry')
+            extra = deepcopy(cell)
+            extra.set('id', 'extra')
+            cell.addnext(extra)
+            with self.subTest(kind=kind, width='long'), self.assertRaisesRegex(
+                    ValidationException, f'route.*r9.*{kind} column.*extra'):
+                _table(etree.tostring(root))
+
+            row.remove(extra)
+            row.remove(cell)
+            with self.subTest(kind=kind, width='short'), self.assertRaisesRegex(
+                    ValidationException, f'route.*r9.*missing {kind} columns.*{column}'):
+                _table(etree.tostring(root))
+
     def test_cells_bind_by_id_even_if_column_order_changes(self):
         wire = self.snapshot
         wire['inputs'].insert(0, dict(wire['inputs'][0], id='extra'))

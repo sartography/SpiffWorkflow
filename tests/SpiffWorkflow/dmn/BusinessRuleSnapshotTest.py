@@ -51,7 +51,9 @@ class BusinessRuleSnapshotTest(unittest.TestCase):
                 if writer is enabled:
                     self.assertEqual(binding['decision_table']['decision_id'], decision_id)
                     self.assertEqual(binding['decision_table']['source_digest'], digest)
-                    self.assertEqual(binding['dmn_execution_profile'], 'legacy')
+                    self.assertEqual(binding.pop('dmn_execution_profile'), 'legacy')
+                    with self.assertRaisesRegex(ValueError, f'{decision_id}.*profile'):
+                        case.serializer.deserialize_json(json.dumps(wire))
                     binding['dmn_execution_profile'] = 'other'
                     with self.assertRaisesRegex(ValueError, 'unsupported execution profile'):
                         case.serializer.deserialize_json(json.dumps(wire))
