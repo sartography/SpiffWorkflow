@@ -1,0 +1,116 @@
+{
+  "id": "decisionTable",
+  "name": "",
+  "hit_policy": "UNIQUE",
+  "inputs": [
+    {
+      "id": "InputClause_1tm0ceq",
+      "label": "x",
+      "name": "",
+      "expression": null,
+      "typeRef": "integer"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "output1",
+      "label": "They Label Y",
+      "name": "y",
+      "typeRef": "string"
+    }
+  ],
+  "rules": [
+    {
+      "id": "row-484867957-5",
+      "row_number": 1,
+      "description": "A Annotation",
+      "input_entries": [
+        {
+          "id": "UnaryTests_0vir5ok",
+          "input_id": "InputClause_1tm0ceq",
+          "description": "",
+          "lhs": [
+            "3"
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_0dvud7t",
+          "output_id": "output1",
+          "description": "",
+          "text": "\"A\""
+        }
+      ]
+    },
+    {
+      "id": "row-484867957-1",
+      "row_number": 2,
+      "description": "B Annotation",
+      "input_entries": [
+        {
+          "id": "UnaryTests_1ldsism",
+          "input_id": "InputClause_1tm0ceq",
+          "description": "",
+          "lhs": [
+            "4"
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_01n13q2",
+          "output_id": "output1",
+          "description": "",
+          "text": "\"B\""
+        }
+      ]
+    },
+    {
+      "id": "row-484867957-3",
+      "row_number": 3,
+      "description": "C Annotation",
+      "input_entries": [
+        {
+          "id": "UnaryTests_0vf51t0",
+          "input_id": "InputClause_1tm0ceq",
+          "description": "",
+          "lhs": [
+            "5"
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_0uvxx6a",
+          "output_id": "output1",
+          "description": "",
+          "text": "\"C\""
+        }
+      ]
+    },
+    {
+      "id": "row-484867957-7",
+      "row_number": 4,
+      "description": "D Annotation",
+      "input_entries": [
+        {
+          "id": "UnaryTests_0u4hmbg",
+          "input_id": "InputClause_1tm0ceq",
+          "description": "",
+          "lhs": [
+            ">= 6"
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_19qgvg3",
+          "output_id": "output1",
+          "description": "",
+          "text": "\"D\""
+        }
+      ]
+    }
+  ]
+}
