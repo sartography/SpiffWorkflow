@@ -163,21 +163,28 @@ class DecisionTable:
         check_id(self.id, location)
         for column in (*self.inputs, *self.outputs):
             check_id(column.id, location)
+        input_columns = frozenset(self.inputs)
+        output_columns = frozenset(self.outputs)
         for rule in self.rules:
             row = f"{location}, row {rule.id!r}"
             check_id(rule.id, row)
-            for entries, columns, attr in ((rule.inputEntries, self.inputs, 'input'),
-                                           (rule.outputEntries, self.outputs, 'output')):
+            for entries, columns, attr in ((rule.inputEntries, input_columns, 'input'),
+                                           (rule.outputEntries, output_columns, 'output')):
                 used = set()
                 for cell in entries:
-                    column_id = getattr(cell, attr).id
+                    column = getattr(cell, attr)
                     check_id(cell.id, row)
-                    if column_id in used:
-                        raise ValueError(f"{row}: repeated {attr} column {column_id!r}")
-                    used.add(column_id)
-                # Legacy workflows execute exactly the cells that were saved, including short rows.
-                if not legacy_snapshot and len(used) != len(columns):
-                    missing = [c.id for c in columns if c.id not in used]
-                    raise ValueError(f"{row}: missing {attr} columns {missing!r}")
+                    if column in used:
+                        raise ValueError(f"{row}: repeated {attr} column {column.id!r}")
+                    used.add(column)
+                if used != columns:
+                    unknown = used - columns
+                    if unknown:
+                        ids = sorted(col.id for col in unknown)
+                        raise ValueError(f"{row}: undefined {attr} columns {ids!r}")
+                    # Old snapshots can legitimately contain fewer cells than columns.
+                    if not legacy_snapshot:
+                        missing = sorted(col.id for col in columns - used)
+                        raise ValueError(f"{row}: missing {attr} columns {missing!r}")
             if len(rule.annotations) > len(self.annotations):
                 raise ValueError(f"{row}: more annotation entries than annotation columns")

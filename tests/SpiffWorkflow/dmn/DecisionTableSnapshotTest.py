@@ -4,6 +4,7 @@
 import json
 import unittest
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -142,6 +143,13 @@ class DecisionTableSnapshotTest(unittest.TestCase):
             self.codec.decision_table_from_dict(self.snapshot)
         with self.assertRaisesRegex(ValidationException, 'duplicate ID.*east'):
             _table(self.xml.replace(b'id="urgent"', b'id="east"'))
+
+    def test_programmatic_cell_must_match_the_declared_column(self):
+        rule = self.table.rules[0]
+        for column in (self.table.inputs[0]._replace(id='absent'), self.table.inputs[0]._replace(expression='other')):
+            entry = rule.inputEntries[0]._replace(input=column)
+            with self.subTest(column=column), self.assertRaisesRegex(ValueError, f"route.*r9.*{column.id}"):
+                replace(self.table, rules=(rule._replace(inputEntries=(entry,)),))
 
     def test_one_indexed_lookup_per_cell(self):
         wire = self.snapshot
