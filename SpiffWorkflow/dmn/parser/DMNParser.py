@@ -66,8 +66,9 @@ class DMNParser(NodeParser):
         self.filename = filename
         self._source_digest = None
 
-    def parse(self):
-        self._source_digest = self._digest()
+    def parse(self, *, legacy=True):
+        self._legacy = legacy
+        self._source_digest = self.source_digest
         self.decision = self._parse_decision(self.xpath('.//dmn:decision'))
 
     @property
@@ -104,9 +105,10 @@ class DMNParser(NodeParser):
         # An XPath locator is local to this XML revision. '@' cannot start an XML ID.
         if 'id' in node.attrib:
             return node.get('id')
-        return f'@{self._source_digest or self._digest()}:{etree.ElementTree(self.node).getpath(node)}'
+        return f'@{self._source_digest or self.source_digest}:{etree.ElementTree(self.node).getpath(node)}'
 
-    def _digest(self):
+    @property
+    def source_digest(self):
         return sha256(etree.tostring(self.node, encoding='utf-8', with_tail=False)).hexdigest()
 
     def _text(self, node, path, default=None):
@@ -192,7 +194,7 @@ class DMNParser(NodeParser):
 
     def _output_entry(self, node, column):
         text = self._text(node, 'dmn:text', '')
-        if text:
+        if text and self._legacy:
             try:
                 ast.parse(text)
             except (SyntaxError, ValueError) as exc:

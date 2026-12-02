@@ -19,6 +19,7 @@
 
 from ...bpmn.serializer.helpers.spec import TaskSpecConverter
 from ..engine.DMNEngine import DMNEngine
+from ..engine.standards import StandardsDecision
 from ..specs.model import DecisionTable, HitPolicy, Input, InputEntry, Output, OutputEntry, Rule
 
 
@@ -54,32 +55,56 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
     New imports use the unversioned writer by default. Once all readers support
     snapshot v1, pass the approved XML model digests in approved_model_digests.
     A restored task keeps its recorded snapshot format.
+
+    For standards execution, map (process name, task name) to the decision
+    returned by bind_dmn() for the trusted BPMN revision. Use the same mapping
+    when restoring that workflow. Other tasks keep their legacy bindings.
     """
 
-    def __init__(self, target_class, registry, typename=None, *, approved_model_digests=()):
+    def __init__(self, target_class, registry, typename=None, *, approved_model_digests=(), standards_decisions=()):
         super().__init__(target_class, registry, typename)
         self.approved_model_digests = frozenset(approved_model_digests)
+        # A host supplies bindings from authoritative XML, never from the snapshot it is reading.
+        self.standards_decisions = dict(standards_decisions)
 
     def to_dict(self, spec):
         dct = self.get_default_attributes(spec)
-        table = self.decision_table_to_dict(spec.dmnEngine.decision_table)
+        engine = spec.dmnEngine
+        standards = isinstance(engine, StandardsDecision)
+        approved = self.standards_decisions.get((spec._wf_spec.name, spec.name)) if self.standards_decisions else None
+        if standards != (approved is not None):
+            raise ValueError("Decision binding has no host approval")
+        if standards:
+            if engine.output_path != approved.output_path or engine.decision_table != approved.decision_table:
+                raise ValueError("Decision does not match its approved XML and output binding")
+            dct['dmn_output_path'] = list(engine.output_path)
+        table = self.decision_table_to_dict(engine.decision_table, standards=standards)
         dct['decision_table'] = table
         if 'format_version' in table:
-            dct['dmn_execution_profile'] = 'legacy'
+            dct['dmn_execution_profile'] = 'standards' if standards else 'legacy'
         return dct
 
     def from_dict(self, dct):
         attrs = dct.copy()
         table = self.decision_table_from_dict(attrs.pop('decision_table'))
         profile = attrs.pop('dmn_execution_profile', 'legacy' if table.snapshot_version is None else None)
-        if profile != 'legacy':
+        approved = self.standards_decisions.get((attrs['wf_spec'].name, attrs['name'])) if self.standards_decisions else None
+        if approved is not None or profile == 'standards':
+            path = attrs.pop('dmn_output_path', None)
+            if profile != 'standards' or table.snapshot_version != _VERSION:
+                raise ValueError("Decision snapshot does not match the approved standards profile")
+            if approved is None or path != list(approved.output_path) or table != approved.decision_table:
+                raise ValueError("Decision snapshot does not match its approved XML and output binding")
+            attrs['dmnEngine'] = approved
+        elif profile != 'legacy' or 'dmn_output_path' in attrs:
             raise ValueError(f"Decision {table.decision_id or table.id!r}: unsupported execution profile {profile!r}")
-        attrs['dmnEngine'] = DMNEngine(table)
+        else:
+            attrs['dmnEngine'] = DMNEngine(table)
         return self.task_spec_from_dict(attrs)
 
-    def decision_table_to_dict(self, table):
+    def decision_table_to_dict(self, table, *, standards=False):
         """Return independent JSON values for the table and its ordered rules."""
-        versioned = table.snapshot_version == _VERSION or (
+        versioned = standards or table.snapshot_version == _VERSION or (
             table.source_digest is not None and table.source_digest in self.approved_model_digests)
         input_fields = _INPUT_FIELDS + _INPUT_METADATA if versioned else _INPUT_FIELDS
         output_fields = _OUTPUT_FIELDS + _OUTPUT_METADATA if versioned else _OUTPUT_FIELDS

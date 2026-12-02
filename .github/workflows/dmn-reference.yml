@@ -1,0 +1,27 @@
+name: DMN reference check
+on:
+  pull_request:
+    paths:
+      - 'SpiffWorkflow/dmn/**'
+      - 'tests/SpiffWorkflow/dmn/**'
+      - '.github/workflows/dmn-reference.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/SpiffWorkflow/dmn/reference
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: tests/SpiffWorkflow/dmn/reference/pom.xml
+      - run: mvn --batch-mode org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=target/classpath
+      - run: java -cp "$(cat target/classpath)" CollectReference.java ../data/collect_scores.dmn

@@ -1,0 +1,13 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.spiffworkflow.test</groupId>
+  <artifactId>dmn-reference</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.kie</groupId>
+      <artifactId>kie-dmn-core</artifactId>
+      <version>10.2.0</version>
+    </dependency>
+  </dependencies>
+</project>

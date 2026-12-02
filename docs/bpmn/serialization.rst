@@ -99,7 +99,7 @@ paused workflow can resume offline. Both adapters read unversioned snapshots and
 the JSON layout of the saved table. The source XML model has its own DMN version.
 
 By default, new imports use the unversioned writer. A restored workflow keeps its recorded
-snapshot format and legacy execution profile. Snapshot v1 keeps the decision ID, column
+snapshot format and execution profile. Snapshot v1 keeps the decision ID, column
 declarations, original cell text, and rule annotations. An unversioned snapshot can only recover
 the fields it recorded.
 Imported and restored table definitions are immutable. When constructing one directly, pass the
@@ -121,6 +121,41 @@ Use the corresponding Camunda config and task class for Camunda. Populate
 ``approved_digests`` from the reviewed definitions' ``source_digest``, the SHA-256 of the XML
 root serialized by lxml as UTF-8 without its tail. Removing a digest disables new writes for
 fresh imports of that revision. Workflows already saved with snapshot v1 need a reader that supports it.
+
+Bind a reviewed decision to a workflow output
+--------------------------------------------
+
+The application can opt a task into the standards profile. Add its approved DMN XML to the
+parser, then bind the decision ID before calling ``get_spec()``. The tuple gives the destination
+in task data. Configure the serializer for this process and task with the same binding.
+
+.. code-block:: python
+
+    decision = parser.bind_dmn("scores", ("decision", "scores"))
+    config = DEFAULT_CONFIG.copy()
+    config[BusinessRuleTask] = partial(
+        config[BusinessRuleTask], standards_decisions={("Order", "ScoreOrder"): decision})
+    serializer = BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config))
+
+An unaggregated ``COLLECT`` returns matches in table order, including duplicates. Each match
+contains one value for a single output column and a dictionary for multiple columns. The task
+replaces the complete destination in one write. Core callers can use ``decision.evaluate(inputs)``
+to obtain the value and matching rule IDs without writing to a workflow.
+
+The initial FEEL subset accepts booleans, null, integers from ``-(2**53 - 1)`` to ``2**53 - 1``,
+double-quoted strings and simple declared input names. Unary tests accept a literal or declared
+name, the four ordered comparisons, and an empty cell or dash for any value. An absent input
+raises an error. Expressions and input strings have a 256-character limit. Each table can have
+up to 1,024 rules, 32 columns and 16,384 rule cells. Evaluation checks a one-second deadline
+and a 65,536-unit result budget. It counts one unit per cell plus the lengths of compound
+column names and string values, or one extra unit for other values. Pass a host callback as
+``cancelled=`` to check cancellation during evaluation. Failure leaves the destination intact.
+
+Keep the approved XML and binding for each in-flight workflow revision. A reader checks the
+saved table, profile and destination against that binding. To roll back new starts, select the
+previous approved model and its serializer. Retain the matching reader for workflows already
+saved with the standards profile. Other Business Rule Tasks keep their existing Python evaluator
+and merge behavior.
 
 Optimizing Serializations
 =========================
