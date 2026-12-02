@@ -49,10 +49,11 @@ def _column(columns, key, location):
 
 
 class BaseBusinessRuleTaskConverter(TaskSpecConverter):
-    """Read both table formats. By default, newly imported models use the legacy writer.
+    """Read unversioned snapshots and SpiffWorkflow decision-table snapshot v1.
 
-    Supply approved_model_digests to opt exact XML revisions into version 1 after
-    all participating readers support it. A restored task retains its recorded format.
+    New imports use the unversioned writer by default. Once all readers support
+    snapshot v1, pass the approved XML model digests in approved_model_digests.
+    A restored task keeps its recorded snapshot format.
     """
 
     def __init__(self, target_class, registry, typename=None, *, approved_model_digests=()):
