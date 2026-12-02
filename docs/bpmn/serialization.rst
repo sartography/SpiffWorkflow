@@ -90,6 +90,38 @@ appropriate methods based on the :code:`typename`, and stores *these* conversion
     The price is a slightly less customizable serialized format; the benefit is that these partial functions can
     replace humongous :code:`if/else` blocks that test for specific classes and attributes.
 
+DMN decision table snapshots
+============================
+
+Spiff and Camunda Business Rule Tasks save their decision tables with the workflow so that a
+paused workflow can resume offline. Both adapters read unversioned snapshots and
+**SpiffWorkflow decision-table snapshot v1**. The value ``1`` in ``format_version`` identifies
+the JSON layout of the saved table. The source XML model has its own DMN version.
+
+By default, new imports use the unversioned writer. A restored workflow keeps its recorded
+snapshot format and legacy execution profile. Snapshot v1 keeps the decision ID, column
+declarations, original cell text, and rule annotations. An unversioned snapshot can only recover
+the fields it recorded.
+Imported and restored table definitions are immutable. When constructing one directly, pass the
+ordered columns and rules as tuples to the constructor.
+
+After all readers have passed compatibility testing, an application can enable snapshot v1 for
+specific model revisions through its existing serializer configuration. For the Spiff adapter::
+
+    from functools import partial
+    from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
+    from SpiffWorkflow.spiff.serializer import DEFAULT_CONFIG
+    from SpiffWorkflow.spiff.specs.defaults import BusinessRuleTask
+
+    config = DEFAULT_CONFIG.copy()
+    config[BusinessRuleTask] = partial(config[BusinessRuleTask], approved_model_digests=approved_digests)
+    serializer = BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config))
+
+Use the corresponding Camunda config and task class for Camunda. Populate
+``approved_digests`` from the reviewed definitions' ``source_digest``, the SHA-256 of the XML
+root serialized by lxml as UTF-8 without its tail. Removing a digest disables new writes for
+fresh imports of that revision. Workflows already saved with snapshot v1 need a reader that supports it.
+
 Optimizing Serializations
 =========================
 
