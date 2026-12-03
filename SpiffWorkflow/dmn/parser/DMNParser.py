@@ -24,6 +24,7 @@ from lxml import etree
 
 from SpiffWorkflow.bpmn.parser.node_parser import NodeParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
+from SpiffWorkflow.dmn.engine.standards import StandardsDecision
 
 from SpiffWorkflow.dmn.specs.model import (
     Decision,
@@ -37,13 +38,7 @@ from SpiffWorkflow.dmn.specs.model import (
 
 
 class DMNParser(NodeParser):
-    """
-    Please note this DMN Parser still needs a lot of work.  A few key areas
-    that need to be addressed:
-    1. it assumes that only one decision table exists within a decision
-    2. it is not always name space aware (I fixed the top level, but could be
-       cleaner all the way through.
-    """
+    """One model document. Its decision, input and knowledge-source IDs are local to it."""
 
     DT_FORMAT = '%Y-%m-%dT%H:%M:%S'
 
@@ -64,12 +59,34 @@ class DMNParser(NodeParser):
         self.decision = None
         self.svg = svg
         self.filename = filename
-        self._source_digest = None
+        self._index_elements()
+
+    def _index_elements(self):
+        self.namespace = self.node.get('namespace', '')
+        self._source_digest = self.source_digest
+        self.decisions = {}
+        self.input_data = {}
+        self.knowledge_sources = {}
+        kinds = {'decision': self.decisions, 'inputData': self.input_data, 'knowledgeSource': self.knowledge_sources}
+        seen = set()
+        for element in self.node.iterchildren(f'{{{self.nsmap["dmn"]}}}*'):
+            index = kinds.get(etree.QName(element).localname)
+            if index is not None:
+                key = self._id(element)
+                if key in seen:
+                    raise ValidationException(f'Ambiguous DMN element ID {key!r} in {self.namespace!r}',
+                                              node=element, file_name=self.filename)
+                seen.add(key)
+                index[key] = element
 
     def parse(self, *, legacy=True):
-        self._legacy = legacy
-        self._source_digest = self.source_digest
-        self.decision = self._parse_decision(self.xpath('.//dmn:decision'))
+        if self.source_digest != self._source_digest:
+            self._index_elements()
+        if len(self.decisions) != 1:
+            message = 'Multiple decisions require an approved standards binding' if self.decisions else 'No decisions found'
+            raise ValidationException(message, node=self.node, file_name=self.filename)
+        decision = next(iter(self.decisions.values()))
+        self.decision = self._parse_decision(decision, legacy)
 
     @property
     def bpmn_id(self):
@@ -84,22 +101,69 @@ class DMNParser(NodeParser):
         """
         return self.xpath('dmn:decision[1]')[0].get('name')
 
-    def _parse_decision(self, root):
-        decision_elements = list(root)
-        if len(decision_elements) == 0:
-            raise ValidationException('No decisions found', file_name=self.filename,
-                                      node=root)
-
-        if len(decision_elements) > 1:
-            raise ValidationException('Multiple decision tables are not current supported.',
-                                      file_name=self.filename, node=root)
-
-        decision_element = decision_elements[0]
-
+    def _parse_decision(self, decision_element, legacy):
         decision = Decision(self._id(decision_element), decision_element.get('name', ''))
-        decision.decisionTables = [self._parse_table(decision, table)
+        decision.decisionTables = [self._parse_table(decision, table, legacy=legacy)
                                    for table in decision_element.findall('dmn:decisionTable', self.nsmap)]
         return decision
+
+    def bind(self, decision_id, output_path, cancelled=None):
+        """Compile only the decisions reachable from a host-approved root in this document."""
+        if self.source_digest != self._source_digest:
+            raise ValueError('The DMN document changed. Add the revised document before binding it.')
+        compiled, visiting = {}, []
+        graph = self.decisions[decision_id].find('dmn:informationRequirement/dmn:requiredDecision', self.nsmap) is not None
+
+        def compile_decision(key):
+            if key in compiled:
+                return compiled[key]
+            if key in visiting:
+                raise ValueError('Decision cycle: ' + ' -> '.join(visiting + [key]))
+            if len(compiled) + len(visiting) >= 128:
+                raise ValueError(f'Decision {decision_id!r}: graph exceeds 128 decisions')
+            visiting.append(key)
+            node = self.decisions[key]
+            tables = node.findall('dmn:decisionTable', self.nsmap)
+            if len(tables) != 1 or node.find('dmn:knowledgeRequirement', self.nsmap) is not None:
+                raise ValueError(f'Decision {key!r}: expected one supported decision table')
+            dependencies, inputs = {}, set()
+            for target, ref, is_decision in self._requirements(node):
+                variable = target.find('dmn:variable', self.nsmap)
+                name = (variable.get('name') if variable is not None else None) or target.get('name') or ref
+                if name in dependencies or name in inputs:
+                    raise ValueError(f'Decision {key!r}: ambiguous input name {name!r}')
+                if is_decision:
+                    dependencies[name] = compile_decision(ref)
+                else:
+                    inputs.add(name)
+            table = self._parse_table(Decision(key, node.get('name', '')), tables[0])
+            if graph or inputs:
+                for column in table.inputs:
+                    if column.expression not in dependencies and column.expression not in inputs:
+                        raise ValueError(f'Decision {key!r}: missing information requirement for {column.expression!r}')
+            bound = StandardsDecision(table, output_path, cancelled, dependencies=dependencies, required_inputs=inputs)
+            compiled[key] = bound
+            visiting.pop()
+            return bound
+
+        return compile_decision(decision_id)
+
+    def _requirements(self, decision):
+        for requirement in decision.findall('dmn:informationRequirement', self.nsmap):
+            refs = requirement.xpath('dmn:requiredDecision|dmn:requiredInput', namespaces=self.nsmap)
+            if len(refs) != 1:
+                raise ValueError(f'Decision {self._id(decision)!r}: expected one information requirement target')
+            reference = refs[0]
+            href = reference.get('href', '')
+            document, fragment, key = href.rpartition('#')
+            kind = etree.QName(reference).localname
+            is_decision = kind == 'requiredDecision'
+            index = self.decisions if is_decision else self.input_data
+            if (not fragment or document not in ('', self.namespace, self.filename) or key not in index
+                    or reference.xpath('ancestor-or-self::*[@xml:base]')):
+                raise ValueError(f'Decision {self._id(decision)!r}: cannot resolve {kind} {href!r} '
+                                 'in the approved model')
+            yield index[key], key, is_decision
 
     def _id(self, node):
         # An XPath locator is local to this XML revision. '@' cannot start an XML ID.
@@ -121,7 +185,7 @@ class DMNParser(NodeParser):
             return None, None
         return self._text(child, 'dmn:text'), child.get('expressionLanguage')
 
-    def _parse_table(self, decision, table):
+    def _parse_table(self, decision, table, *, legacy=False):
         inputs, outputs, rows, annotations = [], [], [], []
         for element in table:
             if not isinstance(element.tag, str):
@@ -134,7 +198,7 @@ class DMNParser(NodeParser):
             elif tag == 'annotation':
                 annotations.append(element.get('name'))
             elif tag == 'rule':
-                rows.append(self._parse_rule(element, inputs, outputs, len(rows) + 1, decision.id))
+                rows.append(self._parse_rule(element, inputs, outputs, len(rows) + 1, decision.id, legacy))
             elif tag not in ('description', 'extensionElements'):
                 raise ValidationException(f'Unknown type in decision table: {element.tag!r}',
                                           node=element, file_name=self.filename)
@@ -169,7 +233,7 @@ class DMNParser(NodeParser):
             values_language=values_language, default_language=default_language,
             description=self._text(node, 'dmn:description', ''))
 
-    def _parse_rule(self, node, inputs, outputs, position, decision_id):
+    def _parse_rule(self, node, inputs, outputs, position, decision_id, legacy):
         rule_id = self._id(node)
 
         def cells(kind, columns):
@@ -184,7 +248,7 @@ class DMNParser(NodeParser):
         return Rule(
             rule_id, position, self._text(node, 'dmn:description', ''),
             tuple(self._input_entry(entry, col) for entry, col in cells('input', inputs)),
-            tuple(self._output_entry(entry, col) for entry, col in cells('output', outputs)),
+            tuple(self._output_entry(entry, col, legacy) for entry, col in cells('output', outputs)),
             tuple(self._text(entry, 'dmn:text') for entry in node.findall('dmn:annotationEntry', self.nsmap)))
 
     def _input_entry(self, node, column):
@@ -192,9 +256,9 @@ class DMNParser(NodeParser):
         return InputEntry(self._id(node), column, self._text(node, 'dmn:description', ''),
                           (None if text == '-' else text,), text, node.get('expressionLanguage'))
 
-    def _output_entry(self, node, column):
+    def _output_entry(self, node, column, legacy):
         text = self._text(node, 'dmn:text', '')
-        if text and self._legacy:
+        if text and legacy:
             try:
                 ast.parse(text)
             except (SyntaxError, ValueError) as exc:

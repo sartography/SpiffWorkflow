@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 Sartography. SPDX-License-Identifier: LGPL-3.0-or-later -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             id="review" name="Review" namespace="urn:review">
+  <inputData id="ratingInput" name="rating"><variable name="rating" typeRef="number"/></inputData>
+  <knowledgeSource id="policy" name="Review policy" locationURI="urn:policy">
+    <description>Rules for the review.</description>
+    <type>policy</type>
+  </knowledgeSource>
+  <decision id="scores" name="Scores">
+    <variable name="Scores"/>
+    <informationRequirement><requiredDecision href="#left"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#right"/></informationRequirement>
+    <decisionTable hitPolicy="COLLECT">
+      <input><inputExpression><text>Left</text></inputExpression></input>
+      <input><inputExpression><text>Right</text></inputExpression></input>
+      <output name="left"/>
+      <output name="right"/>
+      <rule id="report">
+        <inputEntry><text>-</text></inputEntry>
+        <inputEntry><text>-</text></inputEntry>
+        <outputEntry><text>Left</text></outputEntry>
+        <outputEntry><text>Right</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="left" name="Left">
+    <variable name="Left"/>
+    <informationRequirement><requiredDecision href="urn:review#base"/></informationRequirement>
+    <decisionTable hitPolicy="COLLECT">
+      <input><inputExpression><text>Base</text></inputExpression></input>
+      <output/>
+      <rule><inputEntry><text>-</text></inputEntry><outputEntry><text>Base</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="right" name="Right">
+    <variable name="Right"/>
+    <informationRequirement><requiredDecision href="#base"/></informationRequirement>
+    <decisionTable hitPolicy="COLLECT">
+      <input><inputExpression><text>Base</text></inputExpression></input>
+      <output/>
+      <rule><inputEntry><text>-</text></inputEntry><outputEntry><text>Base</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="base" name="Base">
+    <variable name="Base"/>
+    <informationRequirement><requiredInput href="#ratingInput"/></informationRequirement>
+    <authorityRequirement><requiredAuthority href="#policy"/></authorityRequirement>
+    <decisionTable hitPolicy="COLLECT">
+      <input><inputExpression typeRef="number"><text>rating</text></inputExpression></input>
+      <output typeRef="number"/>
+      <rule><inputEntry><text>-</text></inputEntry><outputEntry><text>rating</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
