@@ -28,6 +28,7 @@ from ...bpmn.parser.ValidationException import ValidationException
 from ...bpmn.parser.BpmnParser import BpmnParser, BpmnValidator
 from ...dmn.parser.DMNParser import DMNParser
 from ..engine.DMNEngine import DMNEngine
+from ..engine.standards import StandardsDecision
 
 XSD_DIR = os.path.join(os.path.dirname(__file__), 'schema')
 SCHEMAS = {
@@ -45,6 +46,21 @@ class BpmnDmnParser(BpmnParser):
         self.dmn_parsers = {}
         self.dmn_parsers_by_name = {}
         self.dmn_dependencies = set()
+        self._bound_decisions = {}
+
+    def bind_dmn(self, decision_ref, output_path, *, cancelled=None):
+        """Compile a host-approved XML revision and bind it to a tuple of workflow keys.
+
+        Call after adding the trusted DMN and before building the workflow spec.
+        Pass the returned decision to the serializer to restore this revision.
+        """
+        parser = self.dmn_parsers[decision_ref]
+        parser.parse(legacy=False)
+        if len(parser.decision.decisionTables) != 1:
+            raise ValueError("A standards decision must contain one decision table")
+        decision = StandardsDecision(parser.decision.decisionTables[0], output_path, cancelled)
+        self._bound_decisions[decision_ref] = decision
+        return decision
 
     def get_engine(self, decision_ref, node):
         if decision_ref not in self.dmn_parsers:
@@ -53,6 +69,11 @@ class BpmnDmnParser(BpmnParser):
                 'No DMN Diagram available with id "%s", Available DMN ids are: %s' %(decision_ref, options),
                 node=node, file_name='')
         dmn_parser = self.dmn_parsers[decision_ref]
+        if decision_ref in self._bound_decisions:
+            decision = self._bound_decisions[decision_ref]
+            if dmn_parser.source_digest != decision.decision_table.source_digest:
+                raise ValueError(f"Decision {decision_ref!r} changed after host approval")
+            return decision
         dmn_parser.parse()
         decision = dmn_parser.decision
 
