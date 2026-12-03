@@ -6,6 +6,7 @@
 import json
 import operator
 import re
+from collections import ChainMap
 from time import monotonic
 from typing import NamedTuple
 
@@ -79,7 +80,7 @@ def _unary(text, names):
 class StandardsDecision:
     """A compiled table and its trusted workflow destination. Create with bind_dmn()."""
 
-    def __init__(self, table, output_path, cancelled=None):
+    def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=()):
         if not isinstance(output_path, tuple) or not 1 <= len(output_path) <= 16 or not all(map(_name, output_path)):
             raise ValueError("The decision needs a tuple of simple workflow keys")
         if table.hit_policy != 'COLLECT' or table.aggregation:
@@ -96,6 +97,8 @@ class StandardsDecision:
         self.decision_table = table
         self.output_path = output_path
         self.cancelled = cancelled
+        self.dependencies = tuple((dependencies or {}).items())
+        self.required_inputs = frozenset(required_inputs)
         self.inputs = {}
         for col in table.inputs:
             check_language(col.expression_language)
@@ -125,16 +128,43 @@ class StandardsDecision:
             self.rows.append((row.id, tests, outputs))
 
     def evaluate(self, data):
-        """Return the ordered matches and values without changing workflow data."""
+        """Evaluate each reachable decision once, with only its direct dependencies in scope."""
         deadline = monotonic() + 1
+        if not self.dependencies:
+            return self._evaluate(data, deadline, {}, 65536)[0]
+        completed, sizes = {}, {}
+        remaining = 65536
+
+        def visit(decision):
+            nonlocal remaining
+            if decision not in completed:
+                dependencies = {name: visit(child).value for name, child in decision.dependencies}
+                scope = ChainMap(dependencies, data) if dependencies else data
+                result, size = decision._evaluate(scope, deadline, sizes, remaining)
+                completed[decision] = result
+                sizes[id(result.value)] = size
+                remaining -= size
+            return completed[decision]
+
+        return visit(self)
+
+    def _evaluate(self, data, deadline, sizes, remaining):
+        def typed(value, kind):
+            # Only a list produced by a bound decision in this call can enter the scalar evaluator.
+            if not kind and type(value) is list and id(value) in sizes:
+                return value
+            return _scalar(value, kind)
 
         def check_running():
             if (self.cancelled is not None and self.cancelled()) or monotonic() >= deadline:
                 raise ValueError("Decision cancelled or time limit exceeded")
 
+        for name in self.required_inputs:
+            if name not in data:
+                raise ValueError(f'Decision {self.decision_table.decision_id!r}: missing required input {name!r}')
         if any(name not in data for name in self.inputs):
             raise ValueError("Missing declared decision input")
-        inputs = {name: _scalar(data[name], kind) for name, kind in self.inputs.items()}
+        inputs = {name: typed(data[name], kind) for name, kind in self.inputs.items()}
         values, rule_ids = [], []
         size = 0
         for rule_id, tests, outputs in self.rows:
@@ -142,12 +172,16 @@ class StandardsDecision:
             if all(test(inputs[name], inputs) for name, test in tests):
                 row = {}
                 for name, kind, operand in outputs:
-                    value = _scalar(operand(inputs), kind)
-                    size += 1 + (len(name) if len(outputs) > 1 else 0) + (len(value) if type(value) is str else 1)
-                    if size > 65536:
+                    value = typed(operand(inputs), kind)
+                    size += 1 + (len(name) if len(outputs) > 1 else 0)
+                    if type(value) is list:
+                        size += sizes[id(value)]
+                    else:
+                        size += len(value) if type(value) is str else 1
+                    if size > remaining:
                         raise ValueError("Decision result exceeds the size limit")
                     row[name] = value
                 values.append(row if len(outputs) > 1 else row[outputs[0][0]])
                 rule_ids.append(rule_id)
         check_running()
-        return DecisionResult(values, tuple(rule_ids))
+        return DecisionResult(values, tuple(rule_ids)), size

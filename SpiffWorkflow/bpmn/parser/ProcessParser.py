@@ -1,4 +1,4 @@
-# Copyright (C) 2012 Matthew Hampton
+# Copyright (C) 2012 Matthew Hampton, 2026 Sartography
 #
 # This file is part of SpiffWorkflow.
 #
@@ -210,7 +210,11 @@ class ProcessParser(NodeParser):
         workflow spec.
         """
         if self.spec is None:
-            self._parse()
+            try:
+                self._parse()
+            except Exception:
+                self.spec = None
+                raise
         return self.spec
 
 class AdHocParser(ProcessParser):

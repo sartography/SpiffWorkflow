@@ -123,7 +123,7 @@ root serialized by lxml as UTF-8 without its tail. Removing a digest disables ne
 fresh imports of that revision. Workflows already saved with snapshot v1 need a reader that supports it.
 
 Bind a reviewed decision to a workflow output
---------------------------------------------
+---------------------------------------------
 
 The application can opt a task into the standards profile. Add its approved DMN XML to the
 parser, then bind the decision ID before calling ``get_spec()``. The tuple gives the destination
@@ -142,6 +142,18 @@ contains one value for a single output column and a dictionary for multiple colu
 replaces the complete destination in one write. Core callers can use ``decision.evaluate(inputs)``
 to obtain the value and matching rule IDs without writing to a workflow.
 
+A DMN file can contain several decisions. Bind the ID of the decision the task calls.
+If loaded files share an ID, use ``namespace#id`` in the binding and the task reference.
+Use ``filename#id`` if the files also share a namespace. Pass the same filename when
+you add a revised file. Call ``bind_dmn()`` again before starting new workflows.
+
+An information requirement can refer to a decision or input in the approved file.
+Each decision sees the results of its direct dependencies under their variable names.
+A shared decision runs once per call. A collected value remains a list, even when it
+contains one item. Only the root decision writes to the workflow. To inspect a model's
+decisions, input data or knowledge sources, call ``parser.get_dmn_model(reference)``.
+The ``decisions``, ``input_data`` and ``knowledge_sources`` maps contain the XML elements by ID.
+
 The initial FEEL subset accepts booleans, null, integers from ``-(2**53 - 1)`` to ``2**53 - 1``,
 double-quoted strings and simple declared input names. Unary tests accept a literal or declared
 name, the four ordered comparisons, and an empty cell or dash for any value. An absent input
@@ -150,6 +162,7 @@ up to 1,024 rules, 32 columns and 16,384 rule cells. Evaluation checks a one-sec
 and a 65,536-unit result budget. It counts one unit per cell plus the lengths of compound
 column names and string values, or one extra unit for other values. Pass a host callback as
 ``cancelled=`` to check cancellation during evaluation. Failure leaves the destination intact.
+The deadline and result budget apply to the whole graph. A call can reach up to 128 decisions.
 
 Keep the approved XML and binding for each in-flight workflow revision. A reader checks the
 saved table, profile and destination against that binding. To roll back new starts, select the

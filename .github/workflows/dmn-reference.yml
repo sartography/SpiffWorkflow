@@ -24,4 +24,4 @@ jobs:
           cache: maven
           cache-dependency-path: tests/SpiffWorkflow/dmn/reference/pom.xml
       - run: mvn --batch-mode org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=target/classpath
-      - run: java -cp "$(cat target/classpath)" CollectReference.java ../data/collect_scores.dmn
+      - run: java -cp "$(cat target/classpath)" CollectReference.java ../data/collect_scores.dmn ../data/decision_graph.dmn
