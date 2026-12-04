@@ -187,9 +187,7 @@ class DecisionGraphTest(unittest.TestCase):
                 current = BpmnWorkflow(parser.get_spec(process))
                 current.get_next_task(state=TaskState.READY).set_data(rating=4, x=3)
                 _, new_codec, _ = ready(adapter, EDIT)
-                with self.assertRaises(ValueError):
-                    new_codec.deserialize_json(saved)
-                for execution, expected in ((pending, 4), (codec.deserialize_json(saved), 4), (current, 9)):
+                for execution, expected in ((pending, 4), (new_codec.deserialize_json(saved), 4), (current, 9)):
                     task = execution.get_next_task(state=TaskState.READY)
                     while task.task_spec.name != task_id:
                         task.run()
@@ -200,3 +198,25 @@ class DecisionGraphTest(unittest.TestCase):
                     self.assertTrue(execution.completed)
                     self.assertEqual(execution.data['decision']['scores'], report(expected))
                     self.assertTrue({'Base', 'Left', 'Right'}.isdisjoint(execution.data))
+
+    def test_two_tasks_and_a_subprocess_share_the_archived_model(self):
+        from SpiffWorkflow.dmn.serializer import models
+        wf, codec, task_id = ready(ADAPTERS[0], GRAPH)
+        first = wf.spec.task_specs[task_id]
+        model_xml = first.dmnEngine.decision_table.source.xml
+        parser = BpmnDmnParser()
+        parser.add_dmn_str(model_xml)
+        type(first)(wf.spec, 'AlsoBase', dmnEngine=parser.bind_dmn('base', ('base',)))
+        child, _, _ = ready(ADAPTERS[0], GRAPH)
+        wf.subprocess_specs['child'] = child.spec
+        wire = codec.to_dict(wf)
+        self.assertEqual(len(wire['spec']['dmn_models']), 1)
+        self.assertEqual(wire['spec']['dmn_models'], wire['subprocess_specs']['child']['dmn_models'])
+        self.assertEqual(next(iter(wire['spec']['dmn_models'].values()))['xml'], model_xml)
+        with patch.object(models, '_read_model', wraps=models._read_model) as read:
+            restored = codec.from_dict(wire)
+            read.assert_called_once()
+        other = restored.spec.task_specs['AlsoBase'].dmnEngine
+        self.assertEqual(other.decision_table.decision_id, 'base')
+        self.assertEqual(other.evaluate({'rating': 4}).value, [4])
+        self.assertEqual(restored.spec.task_specs[task_id].dmnEngine.evaluate({'rating': 4}).value, report(4))

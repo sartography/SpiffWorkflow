@@ -20,6 +20,8 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from functools import cached_property
+from hashlib import sha256
 from dataclasses import InitVar, dataclass, field
 from enum import Enum
 from typing import NamedTuple
@@ -128,6 +130,17 @@ class Rule(NamedTuple):
 
 
 @dataclass(frozen=True)
+class DmnSource:
+    xml: str
+    filename: str | None = None
+
+    @cached_property
+    def ref(self):
+        # The logical filename can qualify a reference within this document.
+        return sha256(((self.filename or '') + '\0' + self.xml).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
 class DecisionTable:
     """The ordered definition used by both XML imports and restored workflows.
 
@@ -148,7 +161,7 @@ class DecisionTable:
     aggregation: str | None = None
     description: str = ''
     annotations: tuple[str | None, ...] = ()
-    snapshot_version: int | None = field(default=None, compare=False)
+    source: DmnSource | None = field(default=None, compare=False, repr=False)
     legacy_snapshot: InitVar[bool] = False
 
     def __post_init__(self, legacy_snapshot):

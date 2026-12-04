@@ -19,6 +19,7 @@
 
 import json, gzip
 
+from ...dmn.serializer.models import model_restore
 from .migration.version_migration import MIGRATIONS
 from .helpers import DefaultRegistry
 from .helpers.encoder import create_encoder
@@ -181,4 +182,5 @@ class BpmnWorkflowSerializer:
         Returns:
             a restored object
         """
-        return self.registry.restore(dct, **kwargs)
+        with model_restore():
+            return self.registry.restore(dct, **kwargs)

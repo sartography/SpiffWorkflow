@@ -90,52 +90,34 @@ appropriate methods based on the :code:`typename`, and stores *these* conversion
     The price is a slightly less customizable serialized format; the benefit is that these partial functions can
     replace humongous :code:`if/else` blocks that test for specific classes and attributes.
 
-DMN decision table snapshots
-============================
+Saved DMN models
+================
 
-Spiff and Camunda Business Rule Tasks save their decision tables with the workflow so that a
-paused workflow can resume offline. Both adapters read unversioned snapshots and
-**SpiffWorkflow decision-table snapshot v1**. The value ``1`` in ``format_version`` identifies
-the JSON layout of the saved table. The source XML model has its own DMN version.
+Spiff and Camunda Business Rule Tasks use the DMN XML saved with the process definition.
+Each process or subprocess specification stores each source document once in ``dmn_models``.
+The task stores a ``dmn_model_ref``, the decision namespace and ID, its execution profile,
+and its output path. A legacy task merges its named outputs and has a null output path.
 
-By default, new imports use the unversioned writer. A restored workflow keeps its recorded
-snapshot format and execution profile. Snapshot v1 keeps the decision ID, column
-declarations, original cell text, and rule annotations. An unversioned snapshot can only recover
-the fields it recorded.
-Imported and restored table definitions are immutable. When constructing one directly, pass the
-ordered columns and rules as tuples to the constructor.
-
-After all readers have passed compatibility testing, an application can enable snapshot v1 for
-specific model revisions through its existing serializer configuration. For the Spiff adapter::
-
-    from functools import partial
-    from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
-    from SpiffWorkflow.spiff.serializer import DEFAULT_CONFIG
-    from SpiffWorkflow.spiff.specs.defaults import BusinessRuleTask
-
-    config = DEFAULT_CONFIG.copy()
-    config[BusinessRuleTask] = partial(config[BusinessRuleTask], approved_model_digests=approved_digests)
-    serializer = BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config))
-
-Use the corresponding Camunda config and task class for Camunda. Populate
-``approved_digests`` from the reviewed definitions' ``source_digest``, the SHA-256 of the XML
-root serialized by lxml as UTF-8 without its tail. Removing a digest disables new writes for
-fresh imports of that revision. Workflows already saved with snapshot v1 need a reader that supports it.
+A restore reads the saved XML with the normal local schema and resource checks. A missing
+model, unknown decision or invalid profile stops the restore. An old, unversioned
+``decision_table`` keeps its recorded definition and legacy behavior when saved again.
+The experimental table format with ``format_version: 1`` is unsupported.
+Install compatible readers before writing new definitions. Rollback requires a reader
+for each format still in use.
 
 Bind a reviewed decision to a workflow output
 ---------------------------------------------
 
-The application can opt a task into the standards profile. Add its approved DMN XML to the
-parser, then bind the decision ID before calling ``get_spec()``. The tuple gives the destination
-in task data. Configure the serializer for this process and task with the same binding.
-
-.. code-block:: python
+At the start of a new run, the host checks the approved revision, task and output path.
+Add the approved XML to the parser and bind the decision before calling ``get_spec()``.
+For example, this binding writes the result under ``decision.scores``::
 
     decision = parser.bind_dmn("scores", ("decision", "scores"))
-    config = DEFAULT_CONFIG.copy()
-    config[BusinessRuleTask] = partial(
-        config[BusinessRuleTask], standards_decisions={("Order", "ScoreOrder"): decision})
-    serializer = BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config))
+
+A paused workflow uses the saved definition even if the model or its approval changes.
+The same serializer can restore the workflow in a new runtime without project files or
+reviewer settings. Its standards decision uses FEEL. Trust saved executable definitions
+as you trust saved Script Tasks.
 
 An unaggregated ``COLLECT`` returns matches in table order, including duplicates. Each match
 contains one value for a single output column and a dictionary for multiple columns. The task
@@ -163,12 +145,6 @@ and a 65,536-unit result budget. It counts one unit per cell plus the lengths of
 column names and string values, or one extra unit for other values. Pass a host callback as
 ``cancelled=`` to check cancellation during evaluation. Failure leaves the destination intact.
 The deadline and result budget apply to the whole graph. A call can reach up to 128 decisions.
-
-Keep the approved XML and binding for each in-flight workflow revision. A reader checks the
-saved table, profile and destination against that binding. To roll back new starts, select the
-previous approved model and its serializer. Retain the matching reader for workflows already
-saved with the standards profile. Other Business Rule Tasks keep their existing Python evaluator
-and merge behavior.
 
 Optimizing Serializations
 =========================

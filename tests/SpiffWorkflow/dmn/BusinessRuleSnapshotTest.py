@@ -3,12 +3,10 @@
 
 import json
 import unittest
-from functools import partial
 from pathlib import Path
 
 from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn import BpmnWorkflow
-from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
 from tests.SpiffWorkflow.camunda import BaseTestCase as camunda
 from tests.SpiffWorkflow.spiff import BaseTestCase as spiff
 
@@ -36,40 +34,31 @@ class BusinessRuleSnapshotTest(unittest.TestCase):
         while (task := workflow.get_next_task(state=TaskState.READY)).task_spec.name != task_id:
             task.run()
 
-        config = adapter.DEFAULT_CONFIG.copy()
-        cls = type(decision)
-        digest = decision.dmnEngine.decision_table.source_digest
-        config[cls] = partial(config[cls], approved_model_digests={digest})
-        enabled = BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config))
+        codec = case.serializer
         frozen = Path(__file__).parent / 'data' / f'legacy_{dialect}_table.json'
         legacy_table = json.loads(frozen.read_text())
-
-        for writer in (case.serializer, enabled):
-            with self.subTest(versioned=writer is enabled):
-                wire = json.loads(writer.serialize_json(workflow))
-                binding = wire['spec']['task_specs'][task_id]
-                if writer is enabled:
-                    self.assertEqual(binding['decision_table']['decision_id'], decision_id)
-                    self.assertEqual(binding['decision_table']['source_digest'], digest)
-                    self.assertEqual(binding.pop('dmn_execution_profile'), 'legacy')
-                    with self.assertRaisesRegex(ValueError, f'{decision_id}.*profile'):
-                        case.serializer.deserialize_json(json.dumps(wire))
-                    binding['dmn_execution_profile'] = 'other'
-                    with self.assertRaisesRegex(ValueError, 'unsupported execution profile'):
-                        case.serializer.deserialize_json(json.dumps(wire))
-                    binding['dmn_execution_profile'] = 'legacy'
-                else:
-                    # Recorded on 8d1dd998, alongside the original adapter BPMN and DMN fixtures.
-                    self.assertEqual(binding['decision_table'], legacy_table)
-                    self.assertNotIn('dmn_execution_profile', binding)
+        for historical in (False, True):
+            with self.subTest(historical=historical):
+                wire = json.loads(codec.serialize_json(workflow))
+                spec = wire['spec']
+                binding = spec['task_specs'][task_id]
+                if historical:
+                    spec.pop('dmn_models')
+                    for key in ('dmn_model_ref', 'dmn_namespace', 'dmn_decision_id', 'dmn_execution_profile', 'dmn_output_path'):
+                        del binding[key]
                     binding['decision_table'] = legacy_table
+                else:
+                    source = spec['dmn_models'][binding['dmn_model_ref']]
+                    self.assertIn('<', source['xml'])
+                    self.assertEqual(binding['dmn_decision_id'], decision_id)
+                    self.assertEqual(binding['dmn_execution_profile'], 'legacy')
+                    self.assertIsNone(binding['dmn_output_path'])
 
-                # Resume on the other writer configuration, without a model repository.
-                reader = case.serializer if writer is enabled else enabled
-                restored = reader.deserialize_json(json.dumps(wire))
-                again = json.loads(reader.serialize_json(restored))
-                self.assertEqual(again['spec']['task_specs'][task_id], binding)
-                restored = reader.deserialize_json(json.dumps(again))
+                for _ in range(2):
+                    restored = codec.from_dict(wire)
+                    again = codec.to_dict(restored)['spec']
+                    self.assertEqual(again['task_specs'][task_id], binding)
+                    self.assertEqual(again.get('dmn_models'), spec.get('dmn_models'))
                 restored.do_engine_steps()
                 self.assertTrue(restored.completed)
                 self.assertEqual(restored.data, expected)

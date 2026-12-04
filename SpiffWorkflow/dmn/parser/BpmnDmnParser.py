@@ -27,7 +27,6 @@ from ...bpmn.parser.ValidationException import ValidationException
 
 from ...bpmn.parser.BpmnParser import BpmnParser
 from ...dmn.parser.DMNParser import DMNParser
-from ..engine.DMNEngine import DMNEngine
 from .xml import SCHEMAS, read_dmn_xml, validate_dmn_tree
 
 
@@ -82,7 +81,7 @@ class BpmnDmnParser(BpmnParser):
         """Compile a host-approved XML revision and bind it to a tuple of workflow keys.
 
         Call after adding the trusted DMN and before building the workflow spec.
-        Pass the returned decision to the serializer to restore this revision.
+        The saved process definition retains this revision and its output path.
         """
         identity, model = self._resolve_decision(decision_ref)
         key = identity[1]
@@ -104,12 +103,7 @@ class BpmnDmnParser(BpmnParser):
             return decision
         if standards:
             raise ValueError(f'Decision {decision_ref!r} changed after host approval')
-        dmn_parser.parse()
-        decision = dmn_parser.decision
-
-        if not decision.decisionTables:
-            raise ValidationException('Legacy execution requires a decision table', node=node, file_name=dmn_parser.filename)
-        return DMNEngine(decision.decisionTables[0])
+        return dmn_parser.legacy_engine(node)
 
     def _invalidate_callers(self, model):
         # Existing workflows keep their spec. Only a new lookup builds a replacement.
@@ -129,12 +123,12 @@ class BpmnDmnParser(BpmnParser):
             validate_dmn_tree(node, self.dmn_schemas, filename)
         self._add_dmn_tree(node, filename)
 
-    def _add_dmn_tree(self, node, filename):
+    def _add_dmn_tree(self, node, filename, source_xml=None):
         namespaces = self.namespaces.copy()
         namespaces.update(node.nsmap)
         namespaces.pop(None, None)
         namespaces['dmn'] = etree.QName(node).namespace
-        model = DMNParser(self, node, namespaces, filename=str(filename) if filename is not None else None)
+        model = DMNParser(self, node, namespaces, filename=str(filename) if filename is not None else None, source_xml=source_xml)
         if not model.decisions:
             raise ValidationException('No decisions found', node=node, file_name=filename)
         source = model.filename or (model.namespace, node.get('id') or model.bpmn_id)
@@ -144,6 +138,7 @@ class BpmnDmnParser(BpmnParser):
         self._dmn_models[source] = model
         self.__dict__.pop('_decisions_by_id', None)
         self._invalidate_callers(model)
+        return model
 
     def add_dmn_file(self, filename):
         """
@@ -177,7 +172,8 @@ class BpmnDmnParser(BpmnParser):
         Add the given DMN string to the parser's set.
         """
         node = read_dmn_xml(dmn_str, filename, schemas=self.dmn_schemas)
-        self._add_dmn_tree(node, filename)
+        text = dmn_str if isinstance(dmn_str, str) else dmn_str.decode(node.getroottree().docinfo.encoding)
+        return self._add_dmn_tree(node, filename, text)
 
     def get_dependencies(self):
         return self.process_dependencies.union(self.dmn_dependencies)
