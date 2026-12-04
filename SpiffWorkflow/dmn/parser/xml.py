@@ -48,6 +48,13 @@ def validate_dmn_tree(node, schemas, filename=None):
 
 def read_dmn_xml(source, filename=None, *, schemas=None):
     """Return a validated root. Pass original bytes to honor the XML encoding declaration."""
+    node = parse_dmn_xml(source, filename)
+    validate_dmn_tree(node, SCHEMAS if schemas is None else schemas, filename)
+    return node
+
+
+def parse_dmn_xml(source, filename=None):
+    """Parse a DMN document and reject DTDs and external resources."""
     encoding = 'utf-8' if isinstance(source, str) else None
     parser = etree.XMLParser(encoding=encoding, load_dtd=False, resolve_entities=False, no_network=True)
     try:
@@ -61,7 +68,10 @@ def read_dmn_xml(source, filename=None, *, schemas=None):
     if tree.xpath('//processing-instruction("xml-stylesheet")'):
         raise ValidationException('DMN must not request a stylesheet', file_name=filename)
 
-    model_ns = etree.QName(node).namespace
+    root = etree.QName(node)
+    if root.localname != 'definitions' or root.namespace is None:
+        raise ValidationException('Unsupported DMN model namespace or root element', file_name=filename)
+    model_ns = root.namespace
     local_refs = ('', node.get('namespace'), str(filename) if filename is not None else None)
     for element in node.iter(etree.Element):
         tag = etree.QName(element)
@@ -73,5 +83,4 @@ def read_dmn_xml(source, filename=None, *, schemas=None):
             raise ValidationException('DMN must not request an external resource', file_name=filename,
                                       line_number=element.sourceline)
 
-    validate_dmn_tree(node, SCHEMAS if schemas is None else schemas, filename)
     return node

@@ -6,10 +6,12 @@ from contextvars import ContextVar
 from functools import lru_cache
 
 from ..parser.BpmnDmnParser import BpmnDmnParser
+from ..parser.xml import parse_dmn_xml
 
 
 def _read_model(xml, filename):
-    return BpmnDmnParser().add_dmn_str(xml, filename)
+    node = parse_dmn_xml(xml, filename)
+    return BpmnDmnParser()._add_dmn_tree(node, filename, source_xml=xml)
 
 
 # A model may occur in both the root and a subprocess. Discard parsed trees after this restore.

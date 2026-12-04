@@ -13,6 +13,7 @@ from lxml import etree
 from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn import BpmnWorkflow
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
+from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
 from SpiffWorkflow.camunda.parser.CamundaParser import CamundaParser
 from SpiffWorkflow.camunda.serializer import DEFAULT_CONFIG as CAMUNDA_CONFIG
@@ -51,11 +52,15 @@ def compound_table():
     return etree.tostring(root)
 
 
-def ready(adapter, xml=XML, *, cancelled=None, standards=True):
+def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False):
     parser_cls, config, bpmn, process, task_id, ref = adapter
     parser = parser_cls()
     parser.add_bpmn_file(str(DATA.parent.parent / bpmn))
-    parser.add_dmn_str(xml.replace(b'<decision id="scores"', f'<decision id="{ref}"'.encode()))
+    source = xml.replace(b'<decision id="scores"', f'<decision id="{ref}"'.encode())
+    if trusted_tree:
+        parser.add_dmn_xml(etree.fromstring(source))
+    else:
+        parser.add_dmn_str(source)
     if standards:
         parser.bind_dmn(ref, PATH, cancelled=cancelled)
     wf = BpmnWorkflow(parser.get_spec(process))
@@ -187,11 +192,35 @@ class StandardsDecisionTest(unittest.TestCase):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
                 codec.from_dict(payload)
 
-    def test_saved_xml_uses_the_normal_import_checks(self):
-        from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
+    def test_saved_model_resumes_when_a_new_import_would_fail_schema_validation(self):
+        source = XML.replace(b'<definitions ', b'<definitions editorNote="Reviewed" ', 1)
+        with self.assertRaisesRegex(ValidationException, 'declared schema'):
+            BpmnDmnParser().add_dmn_str(source)
+        for adapter in ADAPTERS:
+            for standards, score, decision_scores in ((False, [6, 2], [6]), (True, [6], [2, 9])):
+                with self.subTest(adapter=adapter[0].__name__, standards=standards):
+                    wf, codec, _ = ready(adapter, source, standards=standards, trusted_tree=True)
+                    saved = codec.serialize_json(wf)
+                    original_models = json.loads(saved)['spec']['dmn_models']
+                    self.assertIn('editorNote="Reviewed"', next(iter(original_models.values()))['xml'])
+                    restored = codec.deserialize_json(saved)
+                    self.assertEqual(codec.to_dict(restored)['spec']['dmn_models'], original_models)
+                    restored.do_engine_steps()
+                    self.assertTrue(restored.completed)
+                    self.assertEqual(restored.data['decision']['scores'], decision_scores)
+                    self.assertEqual(restored.data['score'], score)
+
+    def test_restore_checks_saved_xml_before_reading_the_decision(self):
         wf, codec, _ = ready(ADAPTERS[0])
         wire = json.loads(codec.serialize_json(wf))
         record = next(iter(wire['spec']['dmn_models'].values()))
-        record['xml'] = '<!DOCTYPE definitions>' + record['xml'].split('?>')[-1]
-        with self.assertRaisesRegex(ValidationException, 'DTD'):
-            codec.from_dict(wire)
+        source = record['xml'].split('?>')[-1]
+        for xml, reason in (
+            ('<definitions>', 'Invalid DMN XML'),
+            ('<!DOCTYPE definitions>' + source, 'DTD'),
+            (source.replace('href="#ratingInput"', 'href="other.dmn#ratingInput"'), 'external resource'),
+            (source.replace('<definitions ', '<other ').replace('</definitions>', '</other>'), 'root element'),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValidationException, reason):
+                record['xml'] = xml
+                codec.from_dict(wire)

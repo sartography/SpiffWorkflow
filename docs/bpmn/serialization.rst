@@ -98,8 +98,10 @@ Each process or subprocess specification stores each source document once in ``d
 The task stores a ``dmn_model_ref``, the decision namespace and ID, its execution profile,
 and its output path. A legacy task merges its named outputs and has a null output path.
 
-A restore reads the saved XML with the normal local schema and resource checks. A missing
-model, unknown decision or invalid profile stops the restore. An old, unversioned
+New imports validate DMN XML against the local schema. A restore checks the saved XML
+for DTDs and external resources and skips schema validation. This lets a workflow resume
+with a model that its original host accepted. A missing model, unknown decision or
+invalid profile stops the restore. An old, unversioned
 ``decision_table`` keeps its recorded definition and legacy behavior when saved again.
 The experimental table format with ``format_version: 1`` is unsupported.
 Install compatible readers before writing new definitions. Rollback requires a reader

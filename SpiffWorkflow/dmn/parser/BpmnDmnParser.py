@@ -124,6 +124,8 @@ class BpmnDmnParser(BpmnParser):
         self._add_dmn_tree(node, filename)
 
     def _add_dmn_tree(self, node, filename, source_xml=None):
+        if source_xml is not None and not isinstance(source_xml, str):
+            source_xml = source_xml.decode(node.getroottree().docinfo.encoding)
         namespaces = self.namespaces.copy()
         namespaces.update(node.nsmap)
         namespaces.pop(None, None)
@@ -172,8 +174,7 @@ class BpmnDmnParser(BpmnParser):
         Add the given DMN string to the parser's set.
         """
         node = read_dmn_xml(dmn_str, filename, schemas=self.dmn_schemas)
-        text = dmn_str if isinstance(dmn_str, str) else dmn_str.decode(node.getroottree().docinfo.encoding)
-        return self._add_dmn_tree(node, filename, text)
+        return self._add_dmn_tree(node, filename, dmn_str)
 
     def get_dependencies(self):
         return self.process_dependencies.union(self.dmn_dependencies)
