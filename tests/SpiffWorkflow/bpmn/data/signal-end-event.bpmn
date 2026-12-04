@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_signal_end_event" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="signal_end_event" isExecutable="true">
+    <bpmn:startEvent id="start">
+      <bpmn:outgoing>Flow_to_split</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_to_split" sourceRef="start" targetRef="split" />
+    <bpmn:parallelGateway id="split">
+      <bpmn:incoming>Flow_to_split</bpmn:incoming>
+      <bpmn:outgoing>Flow_to_throw_task</bpmn:outgoing>
+      <bpmn:outgoing>Flow_to_catch</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:sequenceFlow id="Flow_to_throw_task" sourceRef="split" targetRef="throw_task" />
+    <bpmn:manualTask id="throw_task" name="Throw">
+      <bpmn:incoming>Flow_to_throw_task</bpmn:incoming>
+      <bpmn:outgoing>Flow_to_signal_end</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:sequenceFlow id="Flow_to_signal_end" sourceRef="throw_task" targetRef="signal_end" />
+    <bpmn:endEvent id="signal_end">
+      <bpmn:incoming>Flow_to_signal_end</bpmn:incoming>
+      <bpmn:signalEventDefinition id="SignalEventDefinition_end" signalRef="signal_a" />
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_to_catch" sourceRef="split" targetRef="catch" />
+    <bpmn:intermediateCatchEvent id="catch">
+      <bpmn:incoming>Flow_to_catch</bpmn:incoming>
+      <bpmn:outgoing>Flow_to_caught_end</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="SignalEventDefinition_catch" signalRef="signal_a" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sequenceFlow id="Flow_to_caught_end" sourceRef="catch" targetRef="caught_end" />
+    <bpmn:endEvent id="caught_end">
+      <bpmn:incoming>Flow_to_caught_end</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+  <bpmn:signal id="signal_a" name="Signal A" />
+</bpmn:definitions>
