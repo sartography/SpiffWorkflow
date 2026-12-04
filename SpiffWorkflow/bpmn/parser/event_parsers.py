@@ -233,11 +233,12 @@ class StartEventParser(EventDefinitionParser):
 
 
 class EndEventParser(EventDefinitionParser):
-    """Parses an End Event. Handles Termination, Escalation, Cancel, and Error End Events."""
+    """Parses an End Event. Handles Message, Signal, Termination, Escalation, Cancel, and Error End Events."""
 
     def create_task(self):
         event_definition = self.get_event_definition(
-            [MESSAGE_EVENT_XPATH, CANCEL_EVENT_XPATH, ERROR_EVENT_XPATH, ESCALATION_EVENT_XPATH, TERMINATION_EVENT_XPATH])
+            [MESSAGE_EVENT_XPATH, SIGNAL_EVENT_XPATH, CANCEL_EVENT_XPATH, ERROR_EVENT_XPATH, ESCALATION_EVENT_XPATH,
+             TERMINATION_EVENT_XPATH])
         task = self._create_task(event_definition)
         task.connect(self.spec.end)
         return task
