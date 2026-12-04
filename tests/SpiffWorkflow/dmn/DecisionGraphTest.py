@@ -87,7 +87,9 @@ class DecisionGraphTest(unittest.TestCase):
                  b'', 'base.*missing information requirement.*rating'),
                 (b'>Left</text></inputExpression>', b'>Base</text></inputExpression>', 'scores.*requirement.*Base')):
             with self.subTest(change=new), self.assertRaisesRegex((ValueError, ValidationException), error):
-                parser = load(GRAPH.replace(old, new))
+                # Exercise graph binding itself, including trees rejected earlier by source admission.
+                parser = BpmnDmnParser()
+                parser.add_dmn_xml(etree.fromstring(GRAPH.replace(old, new)), 'review.dmn')
                 parser.add_dmn_str(GRAPH, 'other.dmn')
                 parser.bind_dmn('review.dmn#scores', PATH)
 

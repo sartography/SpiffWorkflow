@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="TypeModel" name="Types" namespace="urn:example:types">
+  <itemDefinition id="ScoreType" name="Score">
+    <typeRef>number</typeRef>
+    <typeConstraint id="ScoreRange"><text>[0..100]</text></typeConstraint>
+  </itemDefinition>
+  <decision id="ScoreDecision" name="Initial score">
+    <variable id="InitialScore" name="Initial score" typeRef="Score"/>
+    <literalExpression id="ScoreValue" typeRef="Score"><text>50</text></literalExpression>
+  </decision>
+</definitions>

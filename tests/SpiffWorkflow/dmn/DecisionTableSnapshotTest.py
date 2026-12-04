@@ -19,9 +19,13 @@ from SpiffWorkflow.dmn.serializer import task_spec
 DATA = Path(__file__).parent / 'data'
 
 
-def _table(xml):
+def _table(xml, *, trusted_tree=False):
     parser = BpmnDmnParser()
-    parser.add_dmn_str(xml)
+    if trusted_tree:
+        # Some malformed tables fail schema validation before the table parser sees them.
+        parser.add_dmn_xml(etree.fromstring(xml))
+    else:
+        parser.add_dmn_str(xml)
     return parser.get_engine('route', None).decision_table
 
 
@@ -118,13 +122,13 @@ class DecisionTableSnapshotTest(unittest.TestCase):
             cell.addnext(extra)
             with self.subTest(kind=kind, width='long'), self.assertRaisesRegex(
                     ValidationException, f'route.*r9.*{kind} column.*extra'):
-                _table(etree.tostring(root))
+                _table(etree.tostring(root), trusted_tree=True)
 
             row.remove(extra)
             row.remove(cell)
             with self.subTest(kind=kind, width='short'), self.assertRaisesRegex(
                     ValidationException, f'route.*r9.*missing {kind} columns.*{column}'):
-                _table(etree.tostring(root))
+                _table(etree.tostring(root), trusted_tree=True)
 
     def test_cells_bind_by_id_even_if_column_order_changes(self):
         wire = self.snapshot
@@ -160,7 +164,7 @@ class DecisionTableSnapshotTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate ID.*r9'):
             self.codec.decision_table_from_dict(self.snapshot)
         with self.assertRaisesRegex(ValidationException, 'duplicate ID.*east'):
-            _table(self.xml.replace(b'id="urgent"', b'id="east"'))
+            _table(self.xml.replace(b'id="urgent"', b'id="east"'), trusted_tree=True)
 
     def test_programmatic_cell_must_match_the_declared_column(self):
         rule = self.table.rules[0]
