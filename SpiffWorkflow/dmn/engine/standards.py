@@ -17,6 +17,8 @@ _STRING = re.compile(r'"(?:[^"\\\x00-\x1f]|\\["\\])*"')
 _COMPARE = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
 _CONSTANTS = {'true': True, 'false': False, 'null': None}
 _TYPES = {'number': int, 'boolean': bool, 'string': str}
+_FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
+              ('20191111', '20211108', '20230324', '20240513')}
 
 
 class DecisionResult(NamedTuple):
@@ -90,7 +92,7 @@ class StandardsDecision:
             raise ValueError("Decision table exceeds the supported dimensions")
 
         def check_language(language):
-            if language not in (None, 'FEEL', 'feel', 'https://www.omg.org/spec/DMN/20191111/FEEL/'):
+            if language not in (None, 'FEEL', 'feel') and language not in _FEEL_URIS:
                 raise ValueError("Unsupported decision expression language")
 
         check_language(table.expression_language)

@@ -19,7 +19,9 @@ class DmnXmlTest(unittest.TestCase):
     def test_original_bytes_select_the_schema_and_restore_the_decision(self):
         for date in (b'20191111', b'20211108', b'20230324', b'20240513'):
             with self.subTest(namespace=date):
-                source = XML.replace(b'20191111', date)
+                language = b'https://www.omg.org/spec/DMN/' + date + b'/FEEL/'
+                source = XML.replace(b'20191111', date).replace(
+                    b'<definitions ', b'<definitions expressionLanguage="' + language + b'" ', 1)
                 for adapter in ADAPTERS:
                     workflow, codec, _ = ready(adapter, source)
                     restored = codec.deserialize_json(codec.serialize_json(workflow))
@@ -27,6 +29,12 @@ class DmnXmlTest(unittest.TestCase):
                         run.do_engine_steps()
                         self.assertTrue(run.completed)
                         self.assertEqual(run.data['decision'], {'scores': [2, 9], 'keep': 7})
+
+    def test_explicit_unknown_expression_language_remains_unsupported(self):
+        parser = BpmnDmnParser()
+        parser.add_dmn_str(XML.replace(b'<definitions ', b'<definitions expressionLanguage="urn:other" ', 1))
+        with self.assertRaisesRegex(ValueError, 'Unsupported decision expression language'):
+            parser.bind_dmn('scores', ('scores',))
 
     def test_file_stream_and_text_honor_source_encoding(self):
         source = XML.decode().replace('UTF-8', 'ISO-8859-1').replace('Scores', 'Café')
