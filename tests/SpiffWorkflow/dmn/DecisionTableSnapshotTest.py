@@ -21,7 +21,8 @@ DATA = Path(__file__).parent / 'data'
 
 def _table(xml):
     parser = BpmnDmnParser()
-    parser.add_dmn_str(xml)
+    # Test the table and snapshot contracts independently of original-byte schema validation.
+    parser.add_dmn_xml(etree.fromstring(xml))
     return parser.get_engine('route', None).decision_table
 
 

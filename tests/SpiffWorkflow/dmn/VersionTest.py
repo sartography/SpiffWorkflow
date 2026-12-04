@@ -46,6 +46,6 @@ class DmnVersionTest(unittest.TestCase):
         for filename in glob(f'{dirname}/*.dmn'):
             parser = BpmnDmnParser()
             with self.subTest(file=filename), self.assertRaisesRegex(
-                    ValidationException, 'No decisions found|Multiple decisions'):
+                    ValidationException, 'No decisions found|Multiple decisions|external resource'):
                 parser.add_dmn_file(filename)
                 next(iter(parser.dmn_parsers.values())).parse()

@@ -18,7 +18,6 @@
 # 02110-1301  USA
 
 import glob
-import os
 from functools import cached_property
 
 from lxml import etree
@@ -26,16 +25,10 @@ from lxml import etree
 from ...bpmn.parser.util import full_tag
 from ...bpmn.parser.ValidationException import ValidationException
 
-from ...bpmn.parser.BpmnParser import BpmnParser, BpmnValidator
+from ...bpmn.parser.BpmnParser import BpmnParser
 from ...dmn.parser.DMNParser import DMNParser
 from ..engine.DMNEngine import DMNEngine
-
-XSD_DIR = os.path.join(os.path.dirname(__file__), 'schema')
-SCHEMAS = {
-    'http://www.omg.org/spec/DMN/20151101/dmn.xsd': os.path.join(XSD_DIR, 'DMN.xsd'),
-    'http://www.omg.org/spec/DMN/20180521/MODEL/': os.path.join(XSD_DIR, 'DMN12.xsd'),
-    'https://www.omg.org/spec/DMN/20191111/MODEL/': os.path.join(XSD_DIR, 'DMN13.xsd'),
-}
+from .xml import SCHEMAS, read_dmn_xml, validate_dmn_tree
 
 
 class BpmnDmnParser(BpmnParser):
@@ -114,6 +107,8 @@ class BpmnDmnParser(BpmnParser):
         dmn_parser.parse()
         decision = dmn_parser.decision
 
+        if not decision.decisionTables:
+            raise ValidationException('Legacy execution requires a decision table', node=node, file_name=dmn_parser.filename)
         return DMNEngine(decision.decisionTables[0])
 
     def _invalidate_callers(self, model):
@@ -129,21 +124,16 @@ class BpmnDmnParser(BpmnParser):
                     break
 
     def add_dmn_xml(self, node, filename=None):
-        """
-        Add the given lxml representation of the DMN file to the parser's set.
-        """
+        """Add a trusted, pre-parsed tree. Use add_dmn_str for external XML."""
+        if self.validator:
+            validate_dmn_tree(node, self.dmn_schemas, filename)
+        self._add_dmn_tree(node, filename)
+
+    def _add_dmn_tree(self, node, filename):
         namespaces = self.namespaces.copy()
         namespaces.update(node.nsmap)
         namespaces.pop(None, None)
         namespaces['dmn'] = etree.QName(node).namespace
-        # We have to create a dmn validator on the fly, because we support multiple versions
-        # If we have a bpmn validator, assume DMN validation should be done as well.
-        # I don't like this, but I don't see a better solution.
-        schema = self.dmn_schemas.get(namespaces.get('dmn'))
-        if self.validator and schema is not None:
-            validator = BpmnValidator(schema)
-            validator.validate(node, filename)
-
         model = DMNParser(self, node, namespaces, filename=str(filename) if filename is not None else None)
         if not model.decisions:
             raise ValidationException('No decisions found', node=node, file_name=filename)
@@ -173,20 +163,21 @@ class BpmnDmnParser(BpmnParser):
         Add all filenames in the given list to the parser's set.
         """
         for filename in filenames:
-            with open(filename) as f:
+            with open(filename, 'rb') as f:
                 self.add_dmn_io(f, filename=filename)
 
     def add_dmn_io(self, file_like_object, filename=None):
         """
         Add the given DMN file like object to the parser's set.
         """
-        self.add_dmn_xml(etree.parse(file_like_object).getroot(), filename)
+        self.add_dmn_str(file_like_object.read(), filename)
 
     def add_dmn_str(self, dmn_str, filename=None):
         """
         Add the given DMN string to the parser's set.
         """
-        self.add_dmn_xml(etree.fromstring(dmn_str), filename)
+        node = read_dmn_xml(dmn_str, filename, schemas=self.dmn_schemas)
+        self._add_dmn_tree(node, filename)
 
     def get_dependencies(self):
         return self.process_dependencies.union(self.dmn_dependencies)
