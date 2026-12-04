@@ -24,11 +24,13 @@ from lxml import etree
 
 from SpiffWorkflow.bpmn.parser.node_parser import NodeParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
+from SpiffWorkflow.dmn.engine.DMNEngine import DMNEngine
 from SpiffWorkflow.dmn.engine.standards import StandardsDecision
 
 from SpiffWorkflow.dmn.specs.model import (
     Decision,
     DecisionTable,
+    DmnSource,
     InputEntry,
     OutputEntry,
     Input,
@@ -42,7 +44,7 @@ class DMNParser(NodeParser):
 
     DT_FORMAT = '%Y-%m-%dT%H:%M:%S'
 
-    def __init__(self, p, node, nsmap, svg=None, filename=None):
+    def __init__(self, p, node, nsmap, svg=None, filename=None, source_xml=None):
         """
         Constructor.
 
@@ -59,9 +61,12 @@ class DMNParser(NodeParser):
         self.decision = None
         self.svg = svg
         self.filename = filename
-        self._index_elements()
+        self._index_elements(source_xml)
 
-    def _index_elements(self):
+    def _index_elements(self, source_xml=None):
+        if source_xml is None:
+            source_xml = etree.tostring(self.node.getroottree(), encoding='unicode')
+        self.source = DmnSource(source_xml, self.filename)
         self.namespace = self.node.get('namespace', '')
         self._source_digest = self.source_digest
         self.decisions = {}
@@ -106,6 +111,12 @@ class DMNParser(NodeParser):
         decision.decisionTables = [self._parse_table(decision, table, legacy=legacy)
                                    for table in decision_element.findall('dmn:decisionTable', self.nsmap)]
         return decision
+
+    def legacy_engine(self, node=None):
+        self.parse()
+        if not self.decision.decisionTables:
+            raise ValidationException('Legacy execution requires a decision table', node=node, file_name=self.filename)
+        return DMNEngine(self.decision.decisionTables[0])
 
     def bind(self, decision_id, output_path, cancelled=None):
         """Compile only the decisions reachable from a host-approved root in this document."""
@@ -207,7 +218,7 @@ class DMNParser(NodeParser):
                 self._id(table), table.get('name', ''), table.get('hitPolicy', 'UNIQUE').upper(),
                 tuple(inputs), tuple(outputs), tuple(rows), decision_id=decision.id,
                 decision_name=decision.name, model_namespace=self.node.get('namespace'),
-                source_digest=self._source_digest, expression_language=self.node.get('expressionLanguage'),
+                source=self.source, source_digest=self._source_digest, expression_language=self.node.get('expressionLanguage'),
                 aggregation=table.get('aggregation'), description=self._text(table, 'dmn:description', ''),
                 annotations=tuple(annotations))
         except ValueError as exc:

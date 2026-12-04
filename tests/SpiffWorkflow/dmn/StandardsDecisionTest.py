@@ -13,6 +13,7 @@ from lxml import etree
 from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn import BpmnWorkflow
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
+from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
 from SpiffWorkflow.camunda.parser.CamundaParser import CamundaParser
 from SpiffWorkflow.camunda.serializer import DEFAULT_CONFIG as CAMUNDA_CONFIG
@@ -51,21 +52,26 @@ def compound_table():
     return etree.tostring(root)
 
 
-def ready(adapter, xml=XML, *, cancelled=None, standards=True):
+def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False):
     parser_cls, config, bpmn, process, task_id, ref = adapter
     parser = parser_cls()
     parser.add_bpmn_file(str(DATA.parent.parent / bpmn))
-    parser.add_dmn_str(xml.replace(b'<decision id="scores"', f'<decision id="{ref}"'.encode()))
-    binding = parser.bind_dmn(ref, PATH, cancelled=cancelled) if standards else None
+    source = xml.replace(b'<decision id="scores"', f'<decision id="{ref}"'.encode())
+    if trusted_tree:
+        parser.add_dmn_xml(etree.fromstring(source))
+    else:
+        parser.add_dmn_str(source)
+    if standards:
+        parser.bind_dmn(ref, PATH, cancelled=cancelled)
     wf = BpmnWorkflow(parser.get_spec(process))
     wf.get_next_task(state=TaskState.READY).set_data(x=3, rating=4, score=[6],
                                                      decision={'scores': [6], 'keep': 7}, unrelated='keep')
     while (task := wf.get_next_task(state=TaskState.READY)).task_spec.name != task_id:
         task.run()
     config = config.copy()
-    if binding:
+    if cancelled:
         cls = type(task.task_spec)
-        config[cls] = partial(config[cls], standards_decisions={(process, task_id): binding})
+        config[cls] = partial(config[cls], cancelled=cancelled)
     return wf, BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config)), task_id
 
 
@@ -131,10 +137,14 @@ class StandardsDecisionTest(unittest.TestCase):
         for adapter in ADAPTERS:
             for xml, expected in ((XML, [2, 9]), (compound_table(), pairs)):
                 with self.subTest(adapter=adapter[0].__name__, expected=expected):
-                    wf, serializer, _ = ready(adapter, xml)
+                    wf, serializer, task_id = ready(adapter, xml)
                     for execution in (wf, serializer.deserialize_json(serializer.serialize_json(wf))):
-                        with patch.object(execution.script_engine, 'evaluate', side_effect=AssertionError('Python called')):
+                        decision = execution.spec.task_specs[task_id].dmnEngine
+                        with patch.object(decision, 'evaluate', wraps=decision.evaluate) as feel, \
+                             patch.object(execution.script_engine, 'evaluate', side_effect=AssertionError('Python called')) as python:
                             execution.do_engine_steps()
+                        feel.assert_called_once()
+                        python.assert_not_called()
                         self.assertTrue(execution.completed)
                         saved = serializer.deserialize_json(serializer.serialize_json(execution))
                         self.assertEqual(saved.data['decision'], {'scores': expected, 'keep': 7})
@@ -158,31 +168,59 @@ class StandardsDecisionTest(unittest.TestCase):
                         task.run()
                     self.assertEqual(task.data, before)
 
-    def test_restore_requires_exact_source_profile_and_destination(self):
+    def test_invalid_saved_decision_records_stop_restore(self):
         wf, codec, task_id = ready(ADAPTERS[0])
         wire = json.loads(codec.serialize_json(wf))
-        for change in ('source', 'cell', 'path', 'legacy', 'missing'):
+        writes = [
+            ({'dmn_model_ref': 'missing'}, 'Missing saved DMN model'),
+            ({'dmn_namespace': 'wrong'}, 'Unknown saved decision'),
+            ({'dmn_decision_id': 'missing'}, 'Unknown saved decision'),
+            ({'dmn_execution_profile': 'unknown'}, 'profile'),
+            ({'dmn_output_path': []}, 'workflow keys'),
+            ({'dmn_output_path': None}, 'output path'),
+            ({'decision_table': {}}, 'exactly one'),
+        ]
+        for changes, error in writes:
             payload = deepcopy(wire)
-            task = payload['spec']['task_specs'][task_id]
-            if change == 'source':
-                task['decision_table']['source_digest'] = 'other'
-            elif change == 'cell':
-                task['decision_table']['rules'][0]['output_entries'][0]['text'] = '12'
-            elif change == 'path':
-                task['dmn_output_path'] = ['other']
-            elif change == 'legacy':
-                task['dmn_execution_profile'] = 'legacy'
-            else:
-                del task['dmn_execution_profile']
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                codec.deserialize_json(json.dumps(payload))
+            payload['spec']['task_specs'][task_id].update(changes)
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, error):
+                codec.from_dict(payload)
+        for field, error in [('dmn_model_ref', 'exactly one'), ('dmn_execution_profile', 'profile'),
+                             ('dmn_output_path', 'output path')]:
+            payload = deepcopy(wire)
+            del payload['spec']['task_specs'][task_id][field]
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                codec.from_dict(payload)
+
+    def test_saved_model_resumes_when_a_new_import_would_fail_schema_validation(self):
+        source = XML.replace(b'<definitions ', b'<definitions editorNote="Reviewed" ', 1)
+        with self.assertRaisesRegex(ValidationException, 'declared schema'):
+            BpmnDmnParser().add_dmn_str(source)
         for adapter in ADAPTERS:
-            wf, standards, _ = ready(adapter)
-            old, legacy, _ = ready(adapter, standards=False)
-            with self.assertRaises(ValueError):
-                legacy.deserialize_json(standards.serialize_json(wf))
-            with self.assertRaises(ValueError):
-                standards.deserialize_json(legacy.serialize_json(old))
-            restored = legacy.deserialize_json(legacy.serialize_json(old))
-            restored.do_engine_steps()
-            self.assertEqual(restored.data['score'], [6, 2])
+            for standards, score, decision_scores in ((False, [6, 2], [6]), (True, [6], [2, 9])):
+                with self.subTest(adapter=adapter[0].__name__, standards=standards):
+                    wf, codec, _ = ready(adapter, source, standards=standards, trusted_tree=True)
+                    saved = codec.serialize_json(wf)
+                    original_models = json.loads(saved)['spec']['dmn_models']
+                    self.assertIn('editorNote="Reviewed"', next(iter(original_models.values()))['xml'])
+                    restored = codec.deserialize_json(saved)
+                    self.assertEqual(codec.to_dict(restored)['spec']['dmn_models'], original_models)
+                    restored.do_engine_steps()
+                    self.assertTrue(restored.completed)
+                    self.assertEqual(restored.data['decision']['scores'], decision_scores)
+                    self.assertEqual(restored.data['score'], score)
+
+    def test_restore_checks_saved_xml_before_reading_the_decision(self):
+        wf, codec, _ = ready(ADAPTERS[0])
+        wire = json.loads(codec.serialize_json(wf))
+        record = next(iter(wire['spec']['dmn_models'].values()))
+        source = record['xml'].split('?>')[-1]
+        for xml, reason in (
+            ('<definitions>', 'Invalid DMN XML'),
+            ('<!DOCTYPE definitions>' + source, 'DTD'),
+            (source.replace('href="#ratingInput"', 'href="other.dmn#ratingInput"'), 'external resource'),
+            (source.replace('<definitions ', '<other ').replace('</definitions>', '</other>'), 'root element'),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValidationException, reason):
+                record['xml'] = xml
+                codec.from_dict(wire)
