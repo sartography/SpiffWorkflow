@@ -16,12 +16,16 @@ from .StandardsDecisionTest import ADAPTERS, XML, ready
 
 
 class DmnXmlTest(unittest.TestCase):
-    def test_original_bytes_select_the_schema_and_restore_the_decision(self):
+    def test_versioned_mixed_model_runs_and_restores_the_selected_table(self):
+        sibling = b'''<decision id="notes" name="Notes"><context><contextEntry>
+          <variable name="answer"/><literalExpression><text>42</text></literalExpression>
+        </contextEntry></context></decision>'''
         for date in (b'20191111', b'20211108', b'20230324', b'20240513'):
             with self.subTest(namespace=date):
                 language = b'https://www.omg.org/spec/DMN/' + date + b'/FEEL/'
                 source = XML.replace(b'20191111', date).replace(
                     b'<definitions ', b'<definitions expressionLanguage="' + language + b'" ', 1)
+                source = source.replace(b'</definitions>', sibling + b'</definitions>')
                 for adapter in ADAPTERS:
                     workflow, codec, _ = ready(adapter, source)
                     restored = codec.deserialize_json(codec.serialize_json(workflow))
