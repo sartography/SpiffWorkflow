@@ -97,6 +97,7 @@ class SingleHitPolicyTest(unittest.TestCase):
             engine(table(policy)).check_support()
         for xml, message in (
             (table('FIRST'), 'legacy hit policy FIRST'), (table('PRIORITY'), 'legacy hit policy PRIORITY'),
+            (table('ANY'), 'legacy hit policy ANY'),
             (XML.replace(b'COLLECT"', b'COLLECT" aggregation="COUNT"'), 'COLLECT COUNT'),
             (XML.replace(b'<definitions ', b'<definitions expressionLanguage="FEEL" '), 'Expected Python'),
             (XML.replace(b'<outputEntry>', b'<outputEntry expressionLanguage="other">'), 'Expected Python'),
