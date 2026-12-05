@@ -33,8 +33,34 @@ class DMNEngine:
     Handles the processing of a decision table.
     """
 
+    hit_policies = (HitPolicy.UNIQUE.value, HitPolicy.COLLECT.value)
+    expression_language = 'Python'
+
     def __init__(self, decision_table):
         self.decision_table = decision_table
+
+    def check_support(self):
+        """Let a host refuse an unsupported declaration before starting a legacy workflow."""
+        table = self.decision_table
+        if table.hit_policy not in self.hit_policies or table.aggregation:
+            policy = ' '.join(filter(None, (table.hit_policy, table.aggregation)))
+            raise ValueError(f"Decision {table.decision_id!r}: unsupported legacy hit policy {policy}")
+
+        def language(value):
+            if value is not None and value.lower() != 'python':
+                raise ValueError(f"Decision {table.decision_id!r}: unsupported legacy expression language "
+                                 f"{value!r}. Expected Python")
+
+        language(table.expression_language)
+        for column in table.inputs:
+            language(column.expression_language)
+            language(column.values_language)
+        for column in table.outputs:
+            language(column.values_language)
+            language(column.default_language)
+        for rule in table.rules:
+            for cell in (*rule.inputEntries, *rule.outputEntries):
+                language(cell.expression_language)
 
     def decide(self, task):
         rules = []

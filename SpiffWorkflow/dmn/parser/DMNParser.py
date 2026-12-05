@@ -273,7 +273,9 @@ class DMNParser(NodeParser):
             try:
                 ast.parse(text)
             except (SyntaxError, ValueError) as exc:
-                raise ValidationException(f"Malformed Output Expression '{text}'. {exc} ",
+                language = node.get('expressionLanguage') or self.node.get('expressionLanguage')
+                detail = f" Legacy execution expects Python. This expression declares {language!r}." if language else ""
+                raise ValidationException(f"Malformed Output Expression '{text}'.{detail} {exc} ",
                                           node=node, file_name=self.filename) from exc
         return OutputEntry(self._id(node), column, self._text(node, 'dmn:description', ''),
                            text, node.get('expressionLanguage'))
