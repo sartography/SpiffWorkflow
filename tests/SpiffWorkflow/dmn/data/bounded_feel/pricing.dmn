@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             id="pricingModel" name="Pricing" namespace="urn:spiff:example:pricing">
+  <inputData id="dateInput" name="orderDate"><variable name="orderDate" typeRef="string"/></inputData>
+  <inputData id="priceInput" name="unitPrice"><variable name="unitPrice" typeRef="number"/></inputData>
+  <inputData id="quantityInput" name="quantity"><variable name="quantity" typeRef="number"/></inputData>
+  <decision id="pricing" name="Price">
+    <variable name="Price"/>
+    <informationRequirement><requiredInput href="#dateInput"/></informationRequirement>
+    <informationRequirement><requiredInput href="#priceInput"/></informationRequirement>
+    <informationRequirement><requiredInput href="#quantityInput"/></informationRequirement>
+    <decisionTable id="prices" hitPolicy="COLLECT">
+      <input><inputExpression typeRef="boolean">
+        <text>date(orderDate) in [date("2026-12-28")..(date("2026-12-28") + duration("P7D"))]</text>
+      </inputExpression></input>
+      <output name="total" typeRef="number"/>
+      <rule id="discounted">
+        <inputEntry><text>true</text></inputEntry>
+        <outputEntry><text>unitPrice * quantity * 0.90</text></outputEntry>
+      </rule>
+      <rule id="regular">
+        <inputEntry><text>false</text></inputEntry>
+        <outputEntry><text>unitPrice * quantity</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
