@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             id="offers" name="Offers" namespace="urn:spiff:test:policy-offers">
+  <inputData id="ratingInput" name="rating"><variable name="rating" typeRef="number"/></inputData>
+  <decision id="rank" name="Rank">
+    <variable name="Rank"/>
+    <informationRequirement><requiredInput href="#ratingInput"/></informationRequirement>
+    <decisionTable hitPolicy="PRIORITY">
+      <input><inputExpression typeRef="number"><text>rating</text></inputExpression></input>
+      <output name="route" typeRef="string"><outputValues><text>"review", "allow"</text></outputValues></output>
+      <output name="level" typeRef="number"><outputValues><text>2, 1</text></outputValues></output>
+      <output name="note" typeRef="string"/>
+      <rule id="allow">
+        <inputEntry><text>&gt;=1</text></inputEntry>
+        <outputEntry><text>"allow"</text></outputEntry>
+        <outputEntry><text>2</text></outputEntry>
+        <outputEntry><text>"first"</text></outputEntry>
+      </rule>
+      <rule id="review">
+        <inputEntry><text>&gt;=2</text></inputEntry>
+        <outputEntry><text>"review"</text></outputEntry>
+        <outputEntry><text>1</text></outputEntry>
+        <outputEntry><text>"second"</text></outputEntry>
+      </rule>
+      <rule id="expedite">
+        <inputEntry><text>&gt;=3</text></inputEntry>
+        <outputEntry><text>"review"</text></outputEntry>
+        <outputEntry><text>2</text></outputEntry>
+        <outputEntry><text>"third"</text></outputEntry>
+      </rule>
+      <rule id="tied">
+        <inputEntry><text>&gt;=4</text></inputEntry>
+        <outputEntry><text>"review"</text></outputEntry>
+        <outputEntry><text>2</text></outputEntry>
+        <outputEntry><text>"fourth"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="agree" name="Agree">
+    <variable name="Agree"/>
+    <informationRequirement><requiredInput href="#ratingInput"/></informationRequirement>
+    <decisionTable hitPolicy="ANY">
+      <input><inputExpression typeRef="number"><text>rating</text></inputExpression></input>
+      <output name="route" typeRef="string"/>
+      <output name="detail"/>
+      <annotation name="Explanation"/>
+      <rule id="original">
+        <inputEntry><text>&gt;=1</text></inputEntry>
+        <outputEntry><text>"allow"</text></outputEntry>
+        <outputEntry><text>1</text></outputEntry>
+        <annotationEntry><text>Original offer</text></annotationEntry>
+      </rule>
+      <rule id="same">
+        <inputEntry><text>&gt;=2</text></inputEntry>
+        <outputEntry><text>"allow"</text></outputEntry>
+        <outputEntry><text>1</text></outputEntry>
+        <annotationEntry><text>Different explanation</text></annotationEntry>
+      </rule>
+      <rule id="different">
+        <inputEntry><text>&gt;=3</text></inputEntry>
+        <outputEntry><text>"allow"</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <annotationEntry><text>One output type changes</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

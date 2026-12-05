@@ -29,3 +29,20 @@ jobs:
         run: |
           python3 feel_cases.py > target/feel-cases.json
           java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/feel-cases.json
+      - name: Get the pinned DMN policy tests
+        uses: actions/checkout@v4
+        with:
+          repository: dmn-tck/tck
+          ref: ce9dbb4fd378cd5e07f38282dd32ad253b22d940
+          path: dmn-tck
+          persist-credentials: false
+          sparse-checkout: |
+            TestCases/compliance-level-2/0006-simpletable-P1
+            TestCases/compliance-level-2/0117-multi-any-hitpolicy
+            TestCases/compliance-level-2/0118-multi-priority-hitpolicy
+      - name: Check PRIORITY and ANY with Apache KIE
+        env:
+          TCK_DIR: ${{ github.workspace }}/dmn-tck/TestCases/compliance-level-2
+        run: |
+          python3 policy_cases.py "$TCK_DIR" > target/policy-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/policy-cases.json
