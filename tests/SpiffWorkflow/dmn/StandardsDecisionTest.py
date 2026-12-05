@@ -93,7 +93,7 @@ class StandardsDecisionTest(unittest.TestCase):
 
     def test_reject_unsupported_models_before_evaluation(self):
         for original, revised in ((b'COLLECT', b'PRIORITY'), (b'hitPolicy=', b'aggregation="COUNT" hitPolicy='),
-                                  (b'typeRef="number"', b'typeRef="date"'), (b'>9<', b'>undeclared<'),
+                                  (b'typeRef="number"', b'typeRef="time"'), (b'>9<', b'>undeclared<'),
                                   (b'>9<', b'>abs(rating)<'), (b'>9<', b'>' + b'7' * 257 + b'<'),
                                   (b'<inputExpression ', b'<inputExpression expressionLanguage="python" ')):
             with self.subTest(revised=revised), self.assertRaises(ValueError):

@@ -143,7 +143,7 @@ class DecisionGraphTest(unittest.TestCase):
                 task.run()
             self.assertEqual(task.data, before)
         with self.assertRaisesRegex(ValueError, 'Unsupported FEEL value'):
-            load(GRAPH.replace(b'typeRef="number"', b'')).bind_dmn('scores', PATH).evaluate({'rating': [1]})
+            load().bind_dmn('scores', PATH).evaluate({'rating': [1]})
 
     def test_graph_limit_applies_only_to_reachable_decisions(self):
         model = etree.fromstring(GRAPH)
