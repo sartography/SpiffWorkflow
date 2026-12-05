@@ -27,6 +27,14 @@ class BoundedFeelReference {
                 json.convertValue(row.get("input"), inputs).forEach(input::set);
                 var id = group.get("decision").asText();
                 var result = runtime.evaluateById(model, input, id);
+                if (row.has("error")) {
+                    var message = row.get("error").asText();
+                    if (!result.hasErrors() || result.getMessages().stream().noneMatch(m -> m.getText().contains(message))) {
+                        throw new AssertionError(name + ": expected " + message + ", got " + result.getMessages());
+                    }
+                    count++;
+                    continue;
+                }
                 if (result.hasErrors()) throw new AssertionError(name + ": " + result.getMessages());
                 JsonNode actual = json.valueToTree(result.getDecisionResultById(id).getResult());
                 var expected = row.get("expected");
@@ -36,8 +44,8 @@ class BoundedFeelReference {
                 count++;
             }
         }
-        if (count == 0) throw new AssertionError("No bounded FEEL cases");
-        System.out.println(count + " bounded FEEL cases passed");
+        if (count == 0) throw new AssertionError("No decision table cases");
+        System.out.println(count + " decision table cases passed");
     }
 
     private static int compare(JsonNode left, JsonNode right) {
