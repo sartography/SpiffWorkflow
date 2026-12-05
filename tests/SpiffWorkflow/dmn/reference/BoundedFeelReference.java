@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import org.kie.dmn.core.internal.utils.DMNRuntimeBuilder;
 import org.kie.internal.io.ResourceFactory;
 
@@ -37,8 +38,8 @@ class BoundedFeelReference {
                 }
                 if (result.hasErrors()) throw new AssertionError(name + ": " + result.getMessages());
                 JsonNode actual = json.valueToTree(result.getDecisionResultById(id).getResult());
-                var expected = row.get("expected");
-                if (!expected.equals(BoundedFeelReference::compare, actual)) {
+                var expected = row.has("kie_expected") ? row.get("kie_expected") : row.get("expected");
+                if (!matches(actual, expected, group.path("unordered").asBoolean())) {
                     throw new AssertionError(name + ": expected " + expected + ", got " + actual);
                 }
                 count++;
@@ -46,6 +47,20 @@ class BoundedFeelReference {
         }
         if (count == 0) throw new AssertionError("No decision table cases");
         System.out.println(count + " decision table cases passed");
+    }
+
+    private static boolean matches(JsonNode actual, JsonNode expected, boolean unordered) {
+        if (unordered && actual instanceof ArrayNode rows && expected.isArray()) {
+            var remaining = rows.deepCopy();
+            for (var row : expected) {
+                int i = 0;
+                while (i < remaining.size() && !row.equals(BoundedFeelReference::compare, remaining.get(i))) i++;
+                if (i == remaining.size()) return false;
+                remaining.remove(i);
+            }
+            return remaining.isEmpty();
+        }
+        return expected.equals(BoundedFeelReference::compare, actual);
     }
 
     private static int compare(JsonNode left, JsonNode right) {

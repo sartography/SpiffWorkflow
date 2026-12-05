@@ -3,12 +3,12 @@
 
 """Bounded FEEL evaluation for host-approved decision tables."""
 
-from decimal import localcontext
+from decimal import Decimal, localcontext
 from time import monotonic
 from typing import NamedTuple
 
 from . import feel
-from .feel_values import DECIMAL128, TYPES, check_type, duration, equal, feel_date, json_value, read_value
+from .feel_values import DECIMAL128, TYPES, arithmetic, check_type, duration, equal, feel_date, json_value, read_value
 
 
 _FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
@@ -47,15 +47,19 @@ class _Budget:
 class StandardsDecision:
     """A compiled table and its trusted workflow destination. Create with bind_dmn()."""
 
-    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY')
+    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY', 'RULE ORDER')
+    collect_aggregations = ('SUM', 'COUNT')
     expression_language = 'FEEL'
 
     def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None):
         if not isinstance(output_path, tuple) or not 1 <= len(output_path) <= 16 or not all(map(_name, output_path)):
             raise ValueError("The decision needs a tuple of simple workflow keys")
-        if table.hit_policy not in self.hit_policies or table.aggregation:
+        if table.hit_policy not in self.hit_policies or (table.aggregation is not None and
+                (table.hit_policy != 'COLLECT' or table.aggregation not in self.collect_aggregations)):
             policy = ' '.join(filter(None, (table.hit_policy, table.aggregation)))
             raise ValueError(f"Decision {table.decision_id!r}: unsupported standards hit policy {policy}")
+        if table.aggregation and len(table.outputs) != 1:
+            raise ValueError(f"Decision {table.decision_id!r}: COLLECT {table.aggregation} requires one output column")
         width = len(table.inputs) + len(table.outputs)
         if not table.outputs or width > 32 or len(table.rules) > 1024 or width * len(table.rules) > 16384:
             raise ValueError("Decision table exceeds the supported dimensions")
@@ -102,8 +106,6 @@ class StandardsDecision:
                 if tests:
                     self.output_values[col.name] = tests
             if col.default_output_entry is not None:
-                if table.hit_policy == 'COLLECT':
-                    raise ValueError("Defaults on COLLECT tables are outside this FEEL subset")
                 defaults.append((col.name, col.typeRef, feel.expression(col.default_output_entry, scope)))
         if table.hit_policy == 'PRIORITY' and not self.output_values:
             raise ValueError("PRIORITY needs a ranked output column")
@@ -213,10 +215,19 @@ class StandardsDecision:
             if policy == 'FIRST':
                 break
 
-        if policy == 'COLLECT':
-            result = [keep(output_value(outputs)[0]) for _, outputs in matched]
-        elif not matched:
+        if not matched:
             result = keep(output_value(self.defaults)[0]) if self.defaults is not None else None
+        elif policy in ('RULE ORDER', 'COLLECT'):
+            values = (output_value(outputs)[0] for _, outputs in matched)
+            if self.decision_table.aggregation == 'SUM':
+                total = Decimal(0)
+                for value in values:
+                    total = arithmetic('+', total, value)
+                result = keep(total)
+            elif self.decision_table.aggregation == 'COUNT':
+                result = keep(Decimal(sum(1 for _ in values)))
+            else:
+                result = [keep(value) for value in values]
         else:
             result, best = output_value(matched[0][1])
             for rule_id, outputs in matched[1:]:

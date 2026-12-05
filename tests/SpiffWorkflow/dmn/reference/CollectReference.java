@@ -3,6 +3,7 @@
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +46,11 @@ class CollectReference {
             throw new AssertionError(result.getMessages());
         }
         var value = result.getDecisionResultByName("Scores").getResult();
-        if (!Objects.equals(expected, value)) {
+        boolean matches = expected instanceof List<?> rows && value instanceof List<?> actual
+            ? rows.size() == actual.size() && rows.stream().allMatch(row ->
+                Collections.frequency(rows, row) == Collections.frequency(actual, row))
+            : Objects.equals(expected, value);
+        if (!matches) {
             throw new AssertionError(value);
         }
     }

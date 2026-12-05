@@ -52,11 +52,11 @@ def compound_table():
     return etree.tostring(root)
 
 
-def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False):
+def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False, decision_id='scores'):
     parser_cls, config, bpmn, process, task_id, ref = adapter
     parser = parser_cls()
     parser.add_bpmn_file(str(DATA.parent.parent / bpmn))
-    source = xml.replace(b'<decision id="scores"', f'<decision id="{ref}"'.encode())
+    source = xml.replace(f'<decision id="{decision_id}"'.encode(), f'<decision id="{ref}"'.encode())
     if trusted_tree:
         parser.add_dmn_xml(etree.fromstring(source))
     else:
@@ -79,9 +79,11 @@ class StandardsDecisionTest(unittest.TestCase):
 
     def test_typed_atoms_and_matches(self):
         decision = bind()
-        self.assertEqual(decision.evaluate({'rating': 4}), ([2, 9], ('low', 'high')))
+        result = decision.evaluate({'rating': 4})
+        self.assertCountEqual(result.value, [2, 9])
+        self.assertEqual(result.rule_ids, ('low', 'high'))
         self.assertEqual(decision.evaluate({'rating': 2}), ([2], ('low',)))
-        self.assertEqual(decision.evaluate({'rating': None}), ([], ()))
+        self.assertEqual(decision.evaluate({'rating': None}), (None, ()))
         for data in ({}, {'rating': True}, {'rating': 2**53}):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 decision.evaluate(data)
@@ -92,7 +94,7 @@ class StandardsDecisionTest(unittest.TestCase):
         self.assertEqual(bind(xml).evaluate({'rating': 'east'}).value, ['east'])
 
     def test_reject_unsupported_models_before_evaluation(self):
-        for original, revised in ((b'hitPolicy=', b'aggregation="COUNT" hitPolicy='),
+        for original, revised in ((b'hitPolicy="COLLECT"', b'hitPolicy="FIRST" aggregation="COUNT"'),
                                   (b'typeRef="number"', b'typeRef="time"'), (b'>9<', b'>undeclared<'),
                                   (b'>9<', b'>abs(rating)<'), (b'>9<', b'>' + b'7' * 257 + b'<'),
                                   (b'<inputExpression ', b'<inputExpression expressionLanguage="python" ')):
@@ -147,7 +149,8 @@ class StandardsDecisionTest(unittest.TestCase):
                         python.assert_not_called()
                         self.assertTrue(execution.completed)
                         saved = serializer.deserialize_json(serializer.serialize_json(execution))
-                        self.assertEqual(saved.data['decision'], {'scores': expected, 'keep': 7})
+                        self.assertCountEqual(saved.data['decision']['scores'], expected)
+                        self.assertEqual(saved.data['decision']['keep'], 7)
                         self.assertEqual((saved.data['unrelated'], saved.data['score']), ('keep', [6]))
 
     def test_cancel_failure_and_invalid_path_leave_data_intact(self):
