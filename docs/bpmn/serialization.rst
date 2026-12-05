@@ -124,7 +124,14 @@ as you trust saved Script Tasks.
 In the standards profile, ``FIRST`` returns the first matching row in table order.
 ``UNIQUE`` permits one match. If two rows match, the engine reports both rule IDs and
 leaves the workflow data intact. A table with no ``hitPolicy`` uses ``UNIQUE``.
-Both policies return a single value for one output column or a dictionary for named
+``PRIORITY`` returns the match with the highest declared output priority. The first
+value in an output column's list has the highest priority. For compound outputs,
+compare ranked columns from left to right. Include unranked fields in the result.
+For an exact tie, the engine returns the first tied row.
+``ANY`` returns one result when every matching row has equal typed outputs.
+Ignore rule annotations for this comparison. On a conflict, the engine reports both rule IDs.
+
+These four policies return a single value for one output column or a dictionary for named
 output columns. If no row matches, they return the declared default. If any output
 column has no default, the result is ``None``.
 

@@ -40,9 +40,12 @@ jobs:
             TestCases/compliance-level-2/0006-simpletable-P1
             TestCases/compliance-level-2/0117-multi-any-hitpolicy
             TestCases/compliance-level-2/0118-multi-priority-hitpolicy
-      - name: Check PRIORITY and ANY with Apache KIE
+      - name: Check PRIORITY and ANY with Apache KIE and SpiffWorkflow
         env:
           TCK_DIR: ${{ github.workspace }}/dmn-tck/TestCases/compliance-level-2
         run: |
           python3 policy_cases.py "$TCK_DIR" > target/policy-cases.json
           java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/policy-cases.json
+          python3 -m venv "$RUNNER_TEMP/dmn-engine"
+          "$RUNNER_TEMP/dmn-engine/bin/pip" install "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/dmn-engine/bin/python" policy_cases.py "$TCK_DIR" --check

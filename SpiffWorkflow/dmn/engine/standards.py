@@ -8,7 +8,7 @@ from time import monotonic
 from typing import NamedTuple
 
 from . import feel
-from .feel_values import DECIMAL128, TYPES, check_type, duration, feel_date, json_value, read_value
+from .feel_values import DECIMAL128, TYPES, check_type, duration, equal, feel_date, json_value, read_value
 
 
 _FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
@@ -47,7 +47,7 @@ class _Budget:
 class StandardsDecision:
     """A compiled table and its trusted workflow destination. Create with bind_dmn()."""
 
-    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT')
+    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY')
     expression_language = 'FEEL'
 
     def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None):
@@ -76,11 +76,12 @@ class StandardsDecision:
         if any(col.typeRef and col.typeRef not in TYPES for col in (*table.inputs, *table.outputs)):
             raise ValueError("Unsupported decision column type")
         self.inputs = {}
+        self.input_values = []
         for col in table.inputs:
             check_language(col.expression_language)
             check_language(col.values_language)
             if col.input_values is not None:
-                raise ValueError("Input columns with an allowed-values list are outside this FEEL subset")
+                self.input_values.append((col.expression, feel.unary_tests(col.input_values, scope)))
             if col.expression in self.inputs and self.inputs[col.expression][1] != col.typeRef:
                 raise ValueError("Conflicting types for the same input")
             try:
@@ -88,18 +89,24 @@ class StandardsDecision:
             except ValueError as exc:
                 raise ValueError(f"Decision {table.decision_id!r}: {exc}") from exc
         names = tuple(col.name for col in table.outputs)
-        if len(names) > 1 and (not all(map(_name, names)) or len(set(names)) != len(names)):
-            raise ValueError("Each compound output needs a distinct simple name")
-        if any(col.output_values is not None for col in table.outputs):
-            raise ValueError("Output ranks are outside this FEEL subset")
+        if len(names) > 1 and (len(set(names)) != len(names) or
+                               any(not isinstance(name, str) or not name.strip() or len(name) > 256 for name in names)):
+            raise ValueError("Each compound output needs a distinct, nonempty name of up to 256 characters")
+        self.output_values = {}
         defaults = []
         for col in table.outputs:
             check_language(col.values_language)
             check_language(col.default_language)
+            if col.output_values is not None:
+                tests = feel.unary_tests(col.output_values, scope)
+                if tests:
+                    self.output_values[col.name] = tests
             if col.default_output_entry is not None:
                 if table.hit_policy == 'COLLECT':
                     raise ValueError("Defaults on COLLECT tables are outside this FEEL subset")
                 defaults.append((col.name, col.typeRef, feel.expression(col.default_output_entry, scope)))
+        if table.hit_policy == 'PRIORITY' and not self.output_values:
+            raise ValueError("PRIORITY needs a ranked output column")
         self.defaults = defaults if len(defaults) == len(table.outputs) else None
 
         self.rows = []
@@ -148,6 +155,10 @@ class StandardsDecision:
             scope[name] = check_type(value, kind) if kind in TYPES else value
         columns = {text: check_type(feel.evaluate(node, scope, budget.spend), kind)
                    for text, (node, kind) in self.inputs.items()}
+        for name, allowed in self.input_values:
+            if not feel.matches(columns[name], allowed, scope, budget.spend):
+                raise ValueError(f"Decision {self.decision_table.decision_id!r}: "
+                                 f"input {name!r} is outside its allowed values")
         size = 0
 
         def charge(value):
@@ -169,35 +180,52 @@ class StandardsDecision:
             if size > remaining:
                 raise ValueError("Decision result exceeds the size limit")
 
-        def output_value(outputs):
+        def keep(value):
             nonlocal size
-            row = {}
-            for name, kind, operand in outputs:
-                value = check_type(feel.evaluate(operand, scope, budget.spend), kind)
-                size += 1 + (len(name) if len(outputs) > 1 else 0)
-                charge(value)
-                row[name] = value
-            return row if len(outputs) > 1 else row[outputs[0][0]]
+            if len(self.decision_table.outputs) == 1:
+                size += 1
+            charge(value)
+            return value
+
+        def output_value(outputs):
+            row = {name: check_type(feel.evaluate(operand, scope, budget.spend), kind)
+                   for name, kind, operand in outputs}
+            ranks = []
+            for name, allowed in self.output_values.items():
+                rank = next((i for i, test in enumerate(allowed)
+                             if feel.matches(row[name], (test,), scope, budget.spend)), None)
+                if rank is None:
+                    raise ValueError(f"Decision {self.decision_table.decision_id!r}: "
+                                     f"output {name!r} is outside its allowed values")
+                ranks.append(rank)
+            return (row if len(outputs) > 1 else row[outputs[0][0]]), ranks
 
         policy = self.decision_table.hit_policy
-        values, rule_ids = [], []
-        selected = self.defaults
+        matched = []
         for rule_id, tests, outputs in self.rows:
             budget.check()
             if not all(feel.matches(columns[name], test, scope, budget.spend) for name, test in tests):
                 continue
-            if policy == 'UNIQUE' and rule_ids:
+            if policy == 'UNIQUE' and matched:
                 raise ValueError(f"Decision {self.decision_table.decision_id!r}: UNIQUE rules "
-                                 f"{rule_ids[0]!r} and {rule_id!r} both match")
-            rule_ids.append(rule_id)
-            if policy == 'COLLECT':
-                values.append(output_value(outputs))
-            else:
-                selected = outputs
-                if policy == 'FIRST':
-                    break
-        result = values
-        if policy != 'COLLECT':
-            result = output_value(selected) if selected is not None else None
+                                 f"{matched[0][0]!r} and {rule_id!r} both match")
+            matched.append((rule_id, outputs))
+            if policy == 'FIRST':
+                break
+
+        if policy == 'COLLECT':
+            result = [keep(output_value(outputs)[0]) for _, outputs in matched]
+        elif not matched:
+            result = keep(output_value(self.defaults)[0]) if self.defaults is not None else None
+        else:
+            result, best = output_value(matched[0][1])
+            for rule_id, outputs in matched[1:]:
+                other, ranks = output_value(outputs)
+                if policy == 'ANY' and equal(result, other, budget.spend) is not True:
+                    raise ValueError(f"Decision {self.decision_table.decision_id!r}: ANY rules "
+                                     f"{matched[0][0]!r} and {rule_id!r} must have the same output")
+                if policy == 'PRIORITY' and ranks < best:
+                    result, best = other, ranks
+            keep(result)
         budget.check()
-        return DecisionResult(result, tuple(rule_ids)), size
+        return DecisionResult(result, tuple(rule_id for rule_id, _ in matched)), size
