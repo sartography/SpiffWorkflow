@@ -16,6 +16,14 @@ from .StandardsDecisionTest import ADAPTERS, XML, ready
 
 
 class DmnXmlTest(unittest.TestCase):
+    def test_routing_and_pricing_examples_import(self):
+        parser = BpmnDmnParser()
+        for decision in ('routing', 'pricing'):
+            with self.subTest(decision=decision):
+                path = Path(__file__).parent / 'data' / 'bounded_feel' / (decision + '.dmn')
+                parser.add_dmn_file(path)
+                self.assertEqual(list(parser.get_dmn_model(decision).decisions), [decision])
+
     def test_versioned_mixed_model_runs_and_restores_the_selected_table(self):
         sibling = b'''<decision id="notes" name="Notes"><context><contextEntry>
           <variable name="answer"/><literalExpression><text>42</text></literalExpression>
