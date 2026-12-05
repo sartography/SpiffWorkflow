@@ -88,7 +88,7 @@ class EventDefinitionParser(TaskParser):
         if error_ref:
             error = self.process_parser.parser.errors.get(error_ref)
             if error is None:
-                self.raise_validation_exception('Expected an error node', node=error_event)
+                self.raise_validation_exception(f'Expected an Error node with id {error_ref!r}')
             error_code = error.get('error_code')
             name = error.get('name')
         else:
@@ -102,7 +102,7 @@ class EventDefinitionParser(TaskParser):
         if escalation_ref:
             escalation = self.process_parser.parser.escalations.get(escalation_ref)
             if escalation is None:
-                self.raise_validation_exception('Expected an Escalation node', node=escalation_event)
+                self.raise_validation_exception(f'Expected an Escalation node with id {escalation_ref!r}')
             escalation_code = escalation.get('escalation_code')
             name = escalation.get('name')
         else:
@@ -113,10 +113,10 @@ class EventDefinitionParser(TaskParser):
 
         message_ref = message_event.get('messageRef')
         if message_ref is not None:
-            message = self.process_parser.parser.messages.get(message_ref)
-            if message is None:
-                self.raise_validation_exception('Expected a Message node', node=message_event)
-            name = message
+            messages = self.process_parser.parser.messages
+            if message_ref not in messages:
+                self.raise_validation_exception(f'Expected a Message node with id {message_ref!r}')
+            name = messages[message_ref]
             description = self.get_event_description(message_event)
             correlations = self.get_message_correlations(message_ref)
         else:
@@ -130,10 +130,10 @@ class EventDefinitionParser(TaskParser):
 
         signal_ref = signal_event.get('signalRef')
         if signal_ref:
-            signal = self.process_parser.parser.signals.get(signal_ref)
-            if signal is None:
-                self.raise_validation_exception('Expected a Signal node', node=signal_event)
-            name = signal
+            signals = self.process_parser.parser.signals
+            if signal_ref not in signals:
+                self.raise_validation_exception(f'Expected a Signal node with id {signal_ref!r}')
+            name = signals[signal_ref]
         else:
             name = signal_event.getparent().get('name')
         return SignalEventDefinition(name, description=self.get_event_description(signal_event))

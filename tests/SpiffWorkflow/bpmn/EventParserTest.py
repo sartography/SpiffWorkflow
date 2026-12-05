@@ -39,7 +39,7 @@ class EventParserTest(unittest.TestCase):
             )
         )
         parser.get_event_description = lambda event: "Event Description"
-        parser.raise_validation_exception = lambda message, node=None: (_ for _ in ()).throw(AssertionError(message))
+        parser.raise_validation_exception = lambda message: (_ for _ in ()).throw(AssertionError(message))
         parser.doc_xpath_count = 0
 
         def doc_xpath(path):
