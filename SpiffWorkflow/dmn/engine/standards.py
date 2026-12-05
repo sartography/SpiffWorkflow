@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Sartography
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""The first FEEL subset for host-approved, unaggregated COLLECT tables."""
+"""Bounded FEEL evaluation for host-approved decision tables."""
 
 import json
 import operator
@@ -22,7 +22,7 @@ _FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
 
 
 class DecisionResult(NamedTuple):
-    value: list
+    value: bool | int | str | dict | list | None
     rule_ids: tuple
 
 
@@ -82,18 +82,22 @@ def _unary(text, names):
 class StandardsDecision:
     """A compiled table and its trusted workflow destination. Create with bind_dmn()."""
 
+    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT')
+    expression_language = 'FEEL'
+
     def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=()):
         if not isinstance(output_path, tuple) or not 1 <= len(output_path) <= 16 or not all(map(_name, output_path)):
             raise ValueError("The decision needs a tuple of simple workflow keys")
-        if table.hit_policy != 'COLLECT' or table.aggregation:
-            raise ValueError("This FEEL subset requires an unaggregated COLLECT table")
+        if table.hit_policy not in self.hit_policies or table.aggregation:
+            policy = ' '.join(filter(None, (table.hit_policy, table.aggregation)))
+            raise ValueError(f"Decision {table.decision_id!r}: unsupported standards hit policy {policy}")
         width = len(table.inputs) + len(table.outputs)
         if not table.outputs or width > 32 or len(table.rules) > 1024 or width * len(table.rules) > 16384:
             raise ValueError("Decision table exceeds the supported dimensions")
 
         def check_language(language):
             if language not in (None, 'FEEL', 'feel') and language not in _FEEL_URIS:
-                raise ValueError("Unsupported decision expression language")
+                raise ValueError(f"Unsupported decision expression language: {language!r}. Expected FEEL")
 
         check_language(table.expression_language)
         self.decision_table = table
@@ -104,6 +108,7 @@ class StandardsDecision:
         self.inputs = {}
         for col in table.inputs:
             check_language(col.expression_language)
+            check_language(col.values_language)
             if not _name(col.expression) or col.input_values is not None:
                 raise ValueError("Expected a declared FEEL input name without an allowed-values list")
             if col.expression in self.inputs and self.inputs[col.expression] != col.typeRef:
@@ -112,9 +117,17 @@ class StandardsDecision:
         names = tuple(col.name for col in table.outputs)
         if len(names) > 1 and (not all(map(_name, names)) or len(set(names)) != len(names)):
             raise ValueError("Each compound output needs a distinct simple name")
+        if any(col.output_values is not None for col in table.outputs):
+            raise ValueError("Output ranks are outside this FEEL subset")
+        defaults = []
         for col in table.outputs:
-            if col.output_values is not None or col.default_output_entry is not None:
-                raise ValueError("Output ranks and defaults are outside this FEEL subset")
+            check_language(col.values_language)
+            check_language(col.default_language)
+            if col.default_output_entry is not None:
+                if table.hit_policy == 'COLLECT':
+                    raise ValueError("Defaults on COLLECT tables are outside this FEEL subset")
+                defaults.append((col.name, col.typeRef, _operand(col.default_output_entry, self.inputs)))
+        self.defaults = defaults if len(defaults) == len(table.outputs) else None
         if any(col.typeRef and col.typeRef not in _TYPES for col in (*table.inputs, *table.outputs)):
             raise ValueError("Unsupported decision column type")
 
@@ -152,8 +165,8 @@ class StandardsDecision:
 
     def _evaluate(self, data, deadline, sizes, remaining):
         def typed(value, kind):
-            # Only a list produced by a bound decision in this call can enter the scalar evaluator.
-            if not kind and type(value) is list and id(value) in sizes:
+            # Only a composite result from a bound dependency can enter this evaluator.
+            if not kind and type(value) in (list, dict) and id(value) in sizes:
                 return value
             return _scalar(value, kind)
 
@@ -167,23 +180,42 @@ class StandardsDecision:
         if any(name not in data for name in self.inputs):
             raise ValueError("Missing declared decision input")
         inputs = {name: typed(data[name], kind) for name, kind in self.inputs.items()}
-        values, rule_ids = [], []
         size = 0
+
+        def output_value(outputs):
+            nonlocal size
+            row = {}
+            for name, kind, operand in outputs:
+                value = typed(operand(inputs), kind)
+                size += 1 + (len(name) if len(outputs) > 1 else 0)
+                if type(value) in (list, dict):
+                    size += sizes[id(value)]
+                else:
+                    size += len(value) if type(value) is str else 1
+                if size > remaining:
+                    raise ValueError("Decision result exceeds the size limit")
+                row[name] = value
+            return row if len(outputs) > 1 else row[outputs[0][0]]
+
+        policy = self.decision_table.hit_policy
+        values, rule_ids = [], []
+        selected = self.defaults
         for rule_id, tests, outputs in self.rows:
             check_running()
-            if all(test(inputs[name], inputs) for name, test in tests):
-                row = {}
-                for name, kind, operand in outputs:
-                    value = typed(operand(inputs), kind)
-                    size += 1 + (len(name) if len(outputs) > 1 else 0)
-                    if type(value) is list:
-                        size += sizes[id(value)]
-                    else:
-                        size += len(value) if type(value) is str else 1
-                    if size > remaining:
-                        raise ValueError("Decision result exceeds the size limit")
-                    row[name] = value
-                values.append(row if len(outputs) > 1 else row[outputs[0][0]])
-                rule_ids.append(rule_id)
+            if not all(test(inputs[name], inputs) for name, test in tests):
+                continue
+            if policy == 'UNIQUE' and rule_ids:
+                raise ValueError(f"Decision {self.decision_table.decision_id!r}: UNIQUE rules "
+                                 f"{rule_ids[0]!r} and {rule_id!r} both match")
+            rule_ids.append(rule_id)
+            if policy == 'COLLECT':
+                values.append(output_value(outputs))
+            else:
+                selected = outputs
+                if policy == 'FIRST':
+                    break
+        result = values
+        if policy != 'COLLECT':
+            result = output_value(selected) if selected is not None else None
         check_running()
-        return DecisionResult(values, tuple(rule_ids)), size
+        return DecisionResult(result, tuple(rule_ids)), size

@@ -121,10 +121,18 @@ The same serializer can restore the workflow in a new runtime without project fi
 reviewer settings. Its standards decision uses FEEL. Trust saved executable definitions
 as you trust saved Script Tasks.
 
-An unaggregated ``COLLECT`` returns matches in table order, including duplicates. Each match
-contains one value for a single output column and a dictionary for multiple columns. The task
-replaces the complete destination in one write. Core callers can use ``decision.evaluate(inputs)``
-to obtain the value and matching rule IDs without writing to a workflow.
+In the standards profile, ``FIRST`` returns the first matching row in table order.
+``UNIQUE`` permits one match. If two rows match, the engine reports both rule IDs and
+leaves the workflow data intact. A table with no ``hitPolicy`` uses ``UNIQUE``.
+Both policies return a single value for one output column or a dictionary for named
+output columns. If no row matches, they return the declared default. If any output
+column has no default, the result is ``None``.
+
+An unaggregated ``COLLECT`` returns a list of all matches in table order, including duplicates.
+The task replaces the complete destination in one write. Core callers can use
+``decision.evaluate(inputs)`` to obtain the value and matching rule IDs without writing
+to a workflow. A host can call ``check_support()`` on a legacy engine before a new run
+to reject an unsupported policy or expression language. Legacy ``UNIQUE`` uses the first match.
 
 A DMN file can contain several decisions. Bind the ID of the decision the task calls.
 If loaded files share an ID, use ``namespace#id`` in the binding and the task reference.
