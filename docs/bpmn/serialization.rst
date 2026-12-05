@@ -146,15 +146,28 @@ contains one item. Only the root decision writes to the workflow. To inspect a m
 decisions, input data or knowledge sources, call ``parser.get_dmn_model(reference)``.
 The ``decisions``, ``input_data`` and ``knowledge_sources`` maps contain the XML elements by ID.
 
-The initial FEEL subset accepts booleans, null, integers from ``-(2**53 - 1)`` to ``2**53 - 1``,
-double-quoted strings and simple declared input names. Unary tests accept a literal or declared
-name, the four ordered comparisons, and an empty cell or dash for any value. An absent input
-raises an error. Expressions and input strings have a 256-character limit. Each table can have
-up to 1,024 rules, 32 columns and 16,384 rule cells. Evaluation checks a one-second deadline
-and a 65,536-unit result budget. It counts one unit per cell plus the lengths of compound
-column names and string values, or one extra unit for other values. Pass a host callback as
-``cancelled=`` to check cancellation during evaluation. Failure leaves the destination intact.
-The deadline and result budget apply to the whole graph. A call can reach up to 128 decisions.
+The standards profile accepts declared input and decision names, dotted context paths,
+lists, ranges, comparisons, decimal arithmetic, and the three-valued operators
+``and``, ``or`` and ``not()``. For example, ``customer.tier in ["gold", "silver"]``
+checks membership. The rule test ``[10..20)`` includes 10 and excludes 20.
+A missing context key yields ``null``. A missing required input stops the decision.
+
+Use ``date("2026-12-28") + duration("P7D")`` for a calendar cutoff.
+The supported dates have no timezone. Durations are either years and months or days
+and time with up to six fractional digits for seconds. Workflow results use ISO text for these values.
+
+Calculations use 34-digit decimal arithmetic. For example, ``0.10 * 3 * 0.90``
+produces the JSON number ``0.27``. A result must retain its decimal value when
+written as a JSON number. Integers must be in the safe range from ``-(2**53 - 1)``
+to ``2**53 - 1``. A conversion error leaves the workflow destination intact.
+Intermediate decision values retain their FEEL types until the root decision finishes.
+
+Expressions and input strings have a 256-character limit. An expression can have
+up to 128 tokens. Each table can have up to 1,024 rules, 32 columns and 16,384 rule
+cells. A call can reach up to 128 decisions. The whole graph shares a one-second
+deadline, a 262,144-unit work limit and a 65,536-unit result limit. Expressions,
+input and output data all count toward the work limit. Pass a host callback as
+``cancelled=`` to stop evaluation before it writes a result.
 
 Optimizing Serializations
 =========================
