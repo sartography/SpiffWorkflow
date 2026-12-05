@@ -1,0 +1,32 @@
+{
+  "routing": [
+    {"name": "below lower cutoff", "input": {"score": 9, "customer": {"tier": "gold"}, "verified": true}, "expected": ["standard"]},
+    {"name": "at lower cutoff", "input": {"score": 10, "customer": {"tier": "gold"}, "verified": true}, "expected": ["priority"]},
+    {"name": "below upper cutoff", "input": {"score": 19, "customer": {"tier": "silver"}, "verified": true}, "expected": ["priority"]},
+    {"name": "at upper cutoff", "input": {"score": 20, "customer": {"tier": "gold"}, "verified": true}, "expected": ["manual"]},
+    {"name": "unlisted tier", "input": {"score": 15, "customer": {"tier": "bronze"}, "verified": true}, "expected": ["standard"]},
+    {"name": "unverified member", "input": {"score": 15, "customer": {"tier": "gold"}, "verified": false}, "expected": ["standard"]},
+    {"name": "true and null", "input": {"score": 15, "customer": {"tier": "gold"}, "verified": null}, "expected": ["manual"]},
+    {"name": "false and null", "input": {"score": 15, "customer": {"tier": "bronze"}, "verified": null}, "expected": ["standard"]},
+    {"name": "missing tier", "input": {"score": 15, "customer": {}, "verified": true}, "expected": ["standard"]},
+    {"name": "no matching score", "input": {"score": null, "customer": {"tier": "gold"}, "verified": true}, "expected": []}
+  ],
+  "pricing": [
+    {"name": "day before discount", "input": {"orderDate": "2026-12-27", "unitPrice": 0.1, "quantity": 3}, "expected": [0.3]},
+    {"name": "first discount day", "input": {"orderDate": "2026-12-28", "unitPrice": 0.1, "quantity": 3}, "expected": [0.27]},
+    {"name": "last discount day", "input": {"orderDate": "2027-01-04", "unitPrice": 0.1, "quantity": 3}, "expected": [0.27]},
+    {"name": "day after discount", "input": {"orderDate": "2027-01-05", "unitPrice": 0.1, "quantity": 3}, "expected": [0.3]},
+    {"name": "zero quantity", "input": {"orderDate": "2027-01-04", "unitPrice": 0.1, "quantity": 0}, "expected": [0]},
+    {"name": "fractional unit price", "input": {"orderDate": "2027-01-05", "unitPrice": 1.25, "quantity": 4}, "expected": [5]}
+  ],
+  "tck": [
+    {"suite": "0100-feel-constants", "decision": "Decision1", "expression": "true", "expected": true},
+    {"suite": "0064-feel-conjunction", "decision": "decision003_a", "expression": "true and null", "expected": null},
+    {"suite": "0064-feel-conjunction", "decision": "decision006_a", "expression": "false and null", "expected": false},
+    {"suite": "0072-feel-in", "decision": "string_001", "expression": "\"a\" in [\"b\",\"c\",\"a\"]", "expected": true},
+    {"suite": "0072-feel-in", "decision": "string_001_a", "expression": "\"a\" in [\"b\",\"c\",\"d\"]", "expected": false},
+    {"suite": "0072-feel-in", "decision": "number_009_b", "expression": "2 in [2..4)", "expected": true},
+    {"suite": "0072-feel-in", "decision": "number_009_d", "expression": "4 in [2..4)", "expected": false},
+    {"suite": "0100-arithmetic", "decision": "add_lhs_number_to_rhs_number_005", "expression": "1.2345 + 2.234", "expected": 3.4685}
+  ]
+}

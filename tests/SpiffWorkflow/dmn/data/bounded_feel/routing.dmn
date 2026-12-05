@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             id="routingModel" name="Routing" namespace="urn:spiff:example:routing">
+  <itemDefinition id="customerType" name="Customer">
+    <itemComponent name="tier"><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <inputData id="scoreInput" name="score"><variable name="score" typeRef="number"/></inputData>
+  <inputData id="customerInput" name="customer"><variable name="customer" typeRef="Customer"/></inputData>
+  <inputData id="verifiedInput" name="verified"><variable name="verified" typeRef="boolean"/></inputData>
+  <decision id="routing" name="Route">
+    <variable name="Route"/>
+    <informationRequirement><requiredInput href="#scoreInput"/></informationRequirement>
+    <informationRequirement><requiredInput href="#customerInput"/></informationRequirement>
+    <informationRequirement><requiredInput href="#verifiedInput"/></informationRequirement>
+    <decisionTable id="routes" hitPolicy="COLLECT">
+      <input><inputExpression typeRef="number"><text>score</text></inputExpression></input>
+      <input><inputExpression typeRef="boolean"><text>(customer.tier in ["gold", "silver"]) and verified</text></inputExpression></input>
+      <output name="route" typeRef="string"/>
+      <rule id="belowCutoff">
+        <inputEntry><text>&lt; 10</text></inputEntry><inputEntry><text>-</text></inputEntry>
+        <outputEntry><text>"standard"</text></outputEntry>
+      </rule>
+      <rule id="eligible">
+        <inputEntry><text>[10..20)</text></inputEntry><inputEntry><text>true</text></inputEntry>
+        <outputEntry><text>"priority"</text></outputEntry>
+      </rule>
+      <rule id="ineligible">
+        <inputEntry><text>[10..20)</text></inputEntry><inputEntry><text>false</text></inputEntry>
+        <outputEntry><text>"standard"</text></outputEntry>
+      </rule>
+      <rule id="unknown">
+        <inputEntry><text>[10..20)</text></inputEntry><inputEntry><text>null</text></inputEntry>
+        <outputEntry><text>"manual"</text></outputEntry>
+      </rule>
+      <rule id="atLimit">
+        <inputEntry><text>&gt;= 20</text></inputEntry><inputEntry><text>-</text></inputEntry>
+        <outputEntry><text>"manual"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
