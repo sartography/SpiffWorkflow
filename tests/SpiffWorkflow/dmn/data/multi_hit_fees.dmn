@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 Sartography. SPDX-License-Identifier: LGPL-3.0-or-later -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="feesModel" name="Fees" namespace="urn:spiff:test:fees">
+  <inputData id="rateInput" name="rate"><variable name="rate" typeRef="number"/></inputData>
+
+  <decision id="lines" name="Fee lines">
+    <variable name="Fee lines"/>
+    <informationRequirement><requiredInput href="#rateInput"/></informationRequirement>
+    <decisionTable id="linesTable" hitPolicy="RULE ORDER">
+      <input><inputExpression typeRef="number"><text>rate</text></inputExpression></input>
+      <output name="fee" typeRef="string"/>
+      <output name="amount" typeRef="number"/>
+      <rule id="booking"><inputEntry><text>&gt; 0</text></inputEntry><outputEntry><text>"booking"</text></outputEntry><outputEntry><text>20 * rate</text></outputEntry></rule>
+      <rule id="service"><inputEntry><text>&gt; 0</text></inputEntry><outputEntry><text>"service"</text></outputEntry><outputEntry><text>10 * rate</text></outputEntry></rule>
+      <rule id="secondBooking"><inputEntry><text>&gt; 0</text></inputEntry><outputEntry><text>"booking"</text></outputEntry><outputEntry><text>20 * rate</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="fees" name="Fees charged">
+    <variable name="Fees charged"/>
+    <informationRequirement><requiredInput href="#rateInput"/></informationRequirement>
+    <decisionTable id="feesTable" hitPolicy="COLLECT" aggregation="SUM">
+      <input><inputExpression typeRef="number"><text>rate</text></inputExpression></input>
+      <output name="amount" typeRef="number"/>
+      <rule id="fee1"><inputEntry><text>&gt; 0</text></inputEntry><outputEntry><text>20 * rate</text></outputEntry></rule>
+      <rule id="fee2"><inputEntry><text>&gt; 0</text></inputEntry><outputEntry><text>10 * rate</text></outputEntry></rule>
+      <rule id="fee3"><inputEntry><text>&gt; 0</text></inputEntry><outputEntry><text>20 * rate</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

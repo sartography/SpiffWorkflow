@@ -51,6 +51,9 @@ class BoundedFeelCases(unittest.TestCase):
                 for case in model['cases']:
                     with self.subTest(case=case['name']):
                         result = decision.evaluate(case['input']).value
+                        if case['expected'] is None:
+                            self.assertIsNone(result)
+                            continue
                         self.assertIsInstance(result, list)
                         self.assertEqual(len(result), len(case['expected']))
                         for value, expected in zip(result, case['expected']):

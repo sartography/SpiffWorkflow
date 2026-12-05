@@ -9,7 +9,7 @@
     {"name": "true and null", "input": {"score": 15, "customer": {"tier": "gold"}, "verified": null}, "expected": ["manual"]},
     {"name": "false and null", "input": {"score": 15, "customer": {"tier": "bronze"}, "verified": null}, "expected": ["standard"]},
     {"name": "missing tier", "input": {"score": 15, "customer": {}, "verified": true}, "expected": ["standard"]},
-    {"name": "no matching score", "input": {"score": null, "customer": {"tier": "gold"}, "verified": true}, "expected": []}
+    {"name": "no matching score", "input": {"score": null, "customer": {"tier": "gold"}, "verified": true}, "expected": null, "kie_expected": []}
   ],
   "pricing": [
     {"name": "day before discount", "input": {"orderDate": "2026-12-27", "unitPrice": 0.1, "quantity": 3}, "expected": [0.3]},

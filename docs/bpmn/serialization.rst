@@ -132,10 +132,14 @@ For an exact tie, the engine returns the first tied row.
 Ignore rule annotations for this comparison. On a conflict, the engine reports both rule IDs.
 
 These four policies return a single value for one output column or a dictionary for named
-output columns. If no row matches, they return the declared default. If any output
-column has no default, the result is ``None``.
+output columns. ``RULE ORDER`` returns all matching rows in table order. Plain ``COLLECT``
+returns the same rows in any order. Both keep duplicate rows and the fields of each row together.
+A single-output ``COLLECT`` table can use ``SUM`` to add numeric outputs or ``COUNT``
+to count matching rows. For outputs 20, 10 and 20, the sum is 50 and the count is 3.
 
-An unaggregated ``COLLECT`` returns a list of all matches in table order, including duplicates.
+When no rule matches, each policy returns the declared default. If any output column
+has no default, the result is ``None`` (JSON ``null``). Earlier standards-profile releases
+returned an empty list for plain ``COLLECT`` in this case.
 The task replaces the complete destination in one write. Core callers can use
 ``decision.evaluate(inputs)`` to obtain the value and matching rule IDs without writing
 to a workflow. A host can call ``check_support()`` on a legacy engine before a new run
