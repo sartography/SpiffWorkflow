@@ -137,7 +137,7 @@ class DMNParser(NodeParser):
             tables = node.findall('dmn:decisionTable', self.nsmap)
             if len(tables) != 1 or node.find('dmn:knowledgeRequirement', self.nsmap) is not None:
                 raise ValueError(f'Decision {key!r}: expected one supported decision table')
-            dependencies, inputs = {}, set()
+            dependencies, inputs = {}, {}
             for target, ref, is_decision in self._requirements(node):
                 variable = target.find('dmn:variable', self.nsmap)
                 name = (variable.get('name') if variable is not None else None) or target.get('name') or ref
@@ -146,13 +146,10 @@ class DMNParser(NodeParser):
                 if is_decision:
                     dependencies[name] = compile_decision(ref)
                 else:
-                    inputs.add(name)
+                    inputs[name] = variable.get('typeRef') if variable is not None else None
             table = self._parse_table(Decision(key, node.get('name', '')), tables[0])
-            if graph or inputs:
-                for column in table.inputs:
-                    if column.expression not in dependencies and column.expression not in inputs:
-                        raise ValueError(f'Decision {key!r}: missing information requirement for {column.expression!r}')
-            bound = StandardsDecision(table, output_path, cancelled, dependencies=dependencies, required_inputs=inputs)
+            bound = StandardsDecision(table, output_path, cancelled, dependencies=dependencies,
+                                      required_inputs=inputs if graph or inputs else None)
             compiled[key] = bound
             visiting.pop()
             return bound
