@@ -9,8 +9,8 @@ from ..parser.BpmnDmnParser import BpmnDmnParser
 from ..parser.xml import parse_dmn_xml
 
 
-def _read_model(xml, filename):
-    node = parse_dmn_xml(xml, filename)
+def _read_model(xml, filename, import_namespaces=()):
+    node = parse_dmn_xml(xml, filename, import_namespaces=import_namespaces)
     return BpmnDmnParser()._add_dmn_tree(node, filename, source_xml=xml)
 
 
@@ -29,4 +29,9 @@ def model_restore():
 
 def restore_models(records):
     read = _model_reader.get()
-    return {ref: read(record['xml'], record.get('filename')) for ref, record in records.items()}
+    models = {}
+    for ref, record in records.items():
+        imports = tuple(record.get('imports', ()))
+        args = (record['xml'], record.get('filename'))
+        models[ref] = read(*args, imports) if imports else read(*args)
+    return models

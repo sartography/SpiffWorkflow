@@ -8,7 +8,7 @@ import re
 from collections import ChainMap
 from decimal import Decimal, DecimalException
 
-from .feel_values import (DECIMAL128, TYPES, Function, Interval, arithmetic, check_type, compare, contains, duration,
+from .feel_values import (DECIMAL128, TYPES, Function, Interval, RecordType, arithmetic, check_type, compare, contains, duration,
                           equal, feel_date, logic)
 
 
@@ -28,7 +28,7 @@ def parameters(items):
     result = tuple((name, None if kind == 'Any' else kind) for name, kind in items)
     if len({name for name, _ in result}) != len(result):
         raise ValueError('FEEL function parameters must have distinct names')
-    if any(kind and kind not in TYPES for _, kind in result):
+    if any(kind and not isinstance(kind, RecordType) and kind not in TYPES for _, kind in result):
         raise ValueError('Unsupported FEEL parameter type')
     return result
 
@@ -183,9 +183,12 @@ class Parser:
             name = token
             for pos in range(self.pos, len(self.tokens)):
                 word = self.tokens[pos]
+                if word == '.' and not name.endswith('.'):
+                    name += '.'
+                    continue
                 if not NAME.fullmatch(word):
                     break
-                name += ' ' + word
+                name += word if name.endswith('.') else ' ' + word
                 if name in self.names:
                     token, self.pos = name, pos + 1
             if self.next == '(' and token not in self.names:
@@ -296,6 +299,8 @@ def evaluate(node, scope, spend, depth=0, calls=0):
                 return value
             result[name] = local[name] = value
         return result
+    if op == 'table':
+        return args[0].evaluate_box(scope, spend)
     if op == 'row':
         return {name: child(cell) for name, cell in args}
     left = child(args[0])

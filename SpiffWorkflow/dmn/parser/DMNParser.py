@@ -25,10 +25,8 @@ from lxml import etree
 from SpiffWorkflow.bpmn.parser.node_parser import NodeParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.dmn.engine.DMNEngine import DMNEngine
-from SpiffWorkflow.dmn.engine.standards import BoxedExpression, StandardsDecision
-from SpiffWorkflow.dmn.engine import feel
-from SpiffWorkflow.dmn.engine.feel_values import TYPES
-from .boxed import bind_knowledge_model, compile_box, decision_logic
+from .catalog import ModelGraph
+from .compiler import DecisionCompiler
 
 from SpiffWorkflow.dmn.specs.model import (
     Decision,
@@ -73,11 +71,14 @@ class DMNParser(NodeParser):
         self.namespace = self.node.get('namespace', '')
         self._source_digest = self.source_digest
         self.decisions = {}
+        self.services = {}
+        self.item_definitions = {}
         self.input_data = {}
         self.knowledge_sources = {}
         self.business_knowledge = {}
         kinds = {'decision': self.decisions, 'inputData': self.input_data, 'knowledgeSource': self.knowledge_sources,
-                 'businessKnowledgeModel': self.business_knowledge}
+                 'businessKnowledgeModel': self.business_knowledge, 'decisionService': self.services,
+                 'itemDefinition': self.item_definitions}
         seen = set()
         for element in self.node.iterchildren(f'{{{self.nsmap["dmn"]}}}*'):
             index = kinds.get(etree.QName(element).localname)
@@ -103,13 +104,13 @@ class DMNParser(NodeParser):
         """
         Returns the process ID
         """
-        return self._id(self.xpath('dmn:decision[1]')[0])
+        return self._id(next(iter(self.decisions.values()), self.node))
 
     def get_name(self):
         """
         Returns the process name (or ID, if no name is included in the file)
         """
-        return self.xpath('dmn:decision[1]')[0].get('name')
+        return next(iter(self.decisions.values()), self.node).get('name')
 
     def _parse_decision(self, decision_element, legacy):
         decision = Decision(self._id(decision_element), decision_element.get('name', ''))
@@ -118,79 +119,27 @@ class DMNParser(NodeParser):
         return decision
 
     def legacy_engine(self, node=None):
+        if self.node.find('dmn:import', self.nsmap) is not None:
+            raise ValueError('A model with imports requires an approved standards binding')
         self.parse()
         if not self.decision.decisionTables:
             raise ValidationException('Legacy execution requires a decision table', node=node, file_name=self.filename)
         return DMNEngine(self.decision.decisionTables[0])
 
-    def bind(self, decision_id, output_path, cancelled=None, *, result_format='json'):
-        """Compile only the decisions reachable from a host-approved root in this document."""
+    def bind(self, decision_id, output_path, cancelled=None, *, result_format='json', catalog=None, graph=None):
+        """Compile a host-approved decision or service against the supplied local revisions."""
         if self.source_digest != self._source_digest:
             raise ValueError('The DMN document changed. Add the revised document before binding it.')
-        compiled, visiting = {}, []
-        graph = self.decisions[decision_id].find('dmn:informationRequirement/dmn:requiredDecision', self.nsmap) is not None
-
-        def compile_element(key):
-            if key in compiled:
-                return compiled[key]
-            if key in visiting:
-                kind = 'Knowledge requirement' if key in self.business_knowledge else 'Decision'
-                raise ValueError(kind + ' cycle: ' + ' -> '.join(visiting + [key]))
-            if len(compiled) + len(visiting) >= 128:
-                raise ValueError(f'Decision {decision_id!r}: graph exceeds 128 decisions and knowledge models in total')
-            visiting.append(key)
-            node = self.business_knowledge[key] if key in self.business_knowledge else self.decisions[key]
-            functions = {}
-            for requirement in node.findall('dmn:knowledgeRequirement', self.nsmap):
-                target = requirement.find('dmn:requiredKnowledge', self.nsmap)
-                if target is None:
-                    raise ValueError(f'DMN element {key!r}: expected a required knowledge model')
-                ref = self._local_reference(target, self.business_knowledge, key)
-                name = self.business_knowledge[ref].get('name')
-                if not name or name in functions:
-                    raise ValueError(f'DMN element {key!r}: ambiguous function name {name!r}')
-                functions[name] = compile_element(ref)
-            if key in self.business_knowledge:
-                feel.check_language(self.node.get('expressionLanguage'))
-                logic = node.find('dmn:encapsulatedLogic', self.nsmap)
-                if logic is None:
-                    raise ValueError(f'Business knowledge model {key!r} has no function definition')
-                compiled[key] = bind_knowledge_model(logic, node.find('dmn:variable', self.nsmap), functions)
-                visiting.pop()
-                return compiled[key]
-            dependencies, inputs = {}, {}
-            for target, ref, is_decision in self._requirements(node):
-                variable = target.find('dmn:variable', self.nsmap)
-                name = (variable.get('name') if variable is not None else None) or target.get('name') or ref
-                if name in dependencies or name in inputs or name in functions:
-                    raise ValueError(f'Decision {key!r}: ambiguous input name {name!r}')
-                if is_decision:
-                    dependencies[name] = compile_element(ref)
-                else:
-                    inputs[name] = variable.get('typeRef') if variable is not None else None
-            logic = decision_logic(node)
-            if etree.QName(logic).localname == 'decisionTable':
-                definition = self._parse_table(Decision(key, node.get('name', '')), logic)
-                required = inputs if graph or inputs else None
-            else:
-                try:
-                    feel.check_language(self.node.get('expressionLanguage'))
-                    for kind in inputs.values():
-                        if kind and kind != 'Any' and kind not in TYPES:
-                            raise ValueError(f'Unsupported boxed input type {kind!r}')
-                    scope = inputs.keys() | dependencies.keys() | functions.keys()
-                    expression = compile_box(logic, node.find('dmn:variable', self.nsmap), scope)
-                except ValueError as exc:
-                    raise ValueError(f'Decision {key!r}: {exc}') from exc
-                definition = BoxedExpression(key, self.namespace, self.source, self._source_digest, expression)
-                required = inputs
-            bound = StandardsDecision(definition, output_path, cancelled, dependencies=dependencies,
-                                      required_inputs=required, functions=functions, result_format=result_format)
-            compiled[key] = bound
-            visiting.pop()
-            return bound
-
-        return compile_element(decision_id)
+        service = decision_id in self.services
+        if graph is None and (service or self.node.find('dmn:import', self.nsmap) is not None):
+            files = self.parser._dmn_models if self.parser is not None else {self.filename: self}
+            graph = ModelGraph.from_catalog(self, catalog or {}, files)
+        elif graph is not None and graph.root is not self:
+            raise ValueError('The saved DMN graph belongs to a different root model')
+        compiler = DecisionCompiler(self, decision_id, output_path, cancelled, result_format, graph)
+        bound = compiler.service() if service else compiler.compile(self, decision_id)
+        bound.model_graph = graph
+        return bound
 
     def _local_reference(self, element, index, owner):
         href = element.get('href', '')
@@ -200,18 +149,6 @@ class DMNParser(NodeParser):
             kind = etree.QName(element).localname
             raise ValueError(f'Decision {owner!r}: cannot resolve {kind} {href!r} in the approved model')
         return key
-
-    def _requirements(self, decision):
-        for requirement in decision.findall('dmn:informationRequirement', self.nsmap):
-            refs = requirement.xpath('dmn:requiredDecision|dmn:requiredInput', namespaces=self.nsmap)
-            if len(refs) != 1:
-                raise ValueError(f'Decision {self._id(decision)!r}: expected one information requirement target')
-            reference = refs[0]
-            kind = etree.QName(reference).localname
-            is_decision = kind == 'requiredDecision'
-            index = self.decisions if is_decision else self.input_data
-            key = self._local_reference(reference, index, self._id(decision))
-            yield index[key], key, is_decision
 
     def _id(self, node):
         # An XPath locator is local to this XML revision. '@' cannot start an XML ID.

@@ -9,7 +9,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import feel
-from .feel_values import DECIMAL128, TYPES, Interval, arithmetic, check_type, duration, equal, feel_date, json_value, read_value
+from .feel_values import DECIMAL128, TYPES, Interval, RecordType, arithmetic, check_type, duration, equal, feel_date, json_value, read_value
 
 if TYPE_CHECKING:
     from ..specs.model import DmnSource
@@ -78,7 +78,7 @@ class StandardsDecision:
     expression_language = 'FEEL'
 
     def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None,
-                 functions=None, result_format='json'):
+                 functions=None, result_format='json', input_arguments=None, scope_names=()):
         if not isinstance(output_path, tuple) or not 1 <= len(output_path) <= 16 or not all(map(_name, output_path)):
             raise ValueError("The decision needs a tuple of simple workflow keys")
         if result_format not in ('json', 'typed'):
@@ -87,6 +87,8 @@ class StandardsDecision:
         self.output_path = output_path
         self.result_format = result_format
         self.cancelled = cancelled
+        self.input_arguments = input_arguments or {}
+        self.model_graph = None
         self.dependencies = tuple((dependencies or {}).items())
         self.functions = functions or {}
         self.required_inputs = required_inputs or {}
@@ -108,7 +110,7 @@ class StandardsDecision:
         self.required_inputs = (required_inputs if required_inputs is not None else
                                 {col.expression: col.typeRef for col in table.inputs
                                  if _name(col.expression) and col.expression not in self.functions})
-        scope = self.required_inputs.keys() | (dependencies or {}).keys() | self.functions.keys()
+        scope = self.required_inputs.keys() | (dependencies or {}).keys() | self.functions.keys() | set(scope_names)
         if any(col.typeRef and col.typeRef not in TYPES for col in (*table.inputs, *table.outputs)):
             raise ValueError("Unsupported decision column type")
         self.inputs = {}
@@ -165,7 +167,7 @@ class StandardsDecision:
             if decision not in completed:
                 scope = decision.functions.copy()
                 scope.update((name, visit(child).value) for name, child in decision.dependencies)
-                result, size = decision._evaluate(data, scope, budget, sizes, remaining)
+                result, size = decision._evaluate(data, scope, budget.spend, budget.check, sizes, remaining)
                 completed[decision] = result
                 sizes[id(result.value)] = size
                 remaining -= size
@@ -177,22 +179,28 @@ class StandardsDecision:
             budget.check()
             return DecisionResult(value, result.rule_ids)
 
-    def _evaluate(self, data, scope, budget, sizes, remaining):
-        budget.check()
+    def evaluate_box(self, scope, spend):
+        # The enclosing expression owns the deadline and work counter.
+        result, _ = self._evaluate({}, scope, spend, spend, {}, 65536)
+        return result.value
+
+    def _evaluate(self, data, scope, spend, check, sizes, remaining):
+        check()
         for name, kind in self.required_inputs.items():
-            if name not in data:
+            argument = self.input_arguments.get(name, name)
+            if argument not in data:
                 raise ValueError(f'Decision {self.definition.decision_id!r}: missing required input {name!r}')
-            value = read_value(data[name], budget.spend)
+            value = read_value(data[argument], spend)
             if type(value) is str and kind in ('date', 'days and time duration', 'years and months duration'):
                 value = feel_date(value) if kind == 'date' else duration(value)
                 if value is None:
                     raise ValueError(f'Invalid {kind} input {name!r}')
-            scope[name] = check_type(value, kind) if kind in TYPES else value
+            scope[name] = check_type(value, kind) if isinstance(kind, RecordType) or kind in TYPES else value
         size = 0
 
         def charge(value, depth=0):
             nonlocal size
-            budget.spend()
+            spend()
             if depth > 128:
                 raise ValueError('FEEL result exceeds the nesting limit')
             kind = type(value)
@@ -215,14 +223,14 @@ class StandardsDecision:
                 raise ValueError("Decision result exceeds the size limit")
 
         if isinstance(self.definition, BoxedExpression):
-            value = feel.evaluate(self.definition.expression, scope, budget.spend)
+            value = feel.evaluate(self.definition.expression, scope, spend)
             charge(value)
             return DecisionResult(value, ()), size
 
-        columns = {text: check_type(feel.evaluate(node, scope, budget.spend), kind)
+        columns = {text: check_type(feel.evaluate(node, scope, spend), kind)
                    for text, (node, kind) in self.inputs.items()}
         for name, allowed in self.input_values:
-            if not feel.matches(columns[name], allowed, scope, budget.spend):
+            if not feel.matches(columns[name], allowed, scope, spend):
                 raise ValueError(f"Decision {self.definition.decision_id!r}: input {name!r} is outside its allowed values")
 
         def keep(value):
@@ -233,12 +241,12 @@ class StandardsDecision:
             return value
 
         def output_value(outputs):
-            row = {name: check_type(feel.evaluate(operand, scope, budget.spend), kind)
+            row = {name: check_type(feel.evaluate(operand, scope, spend), kind)
                    for name, kind, operand in outputs}
             ranks = []
             for name, allowed in self.output_values.items():
                 rank = next((i for i, test in enumerate(allowed)
-                             if feel.matches(row[name], (test,), scope, budget.spend)), None)
+                             if feel.matches(row[name], (test,), scope, spend)), None)
                 if rank is None:
                     raise ValueError(f"Decision {self.decision_table.decision_id!r}: "
                                      f"output {name!r} is outside its allowed values")
@@ -248,8 +256,8 @@ class StandardsDecision:
         policy = self.decision_table.hit_policy
         matched = []
         for rule_id, tests, outputs in self.rows:
-            budget.check()
-            if not all(feel.matches(columns[name], test, scope, budget.spend) for name, test in tests):
+            check()
+            if not all(feel.matches(columns[name], test, scope, spend) for name, test in tests):
                 continue
             if policy == 'UNIQUE' and matched:
                 raise ValueError(f"Decision {self.decision_table.decision_id!r}: UNIQUE rules "
@@ -278,18 +286,39 @@ class StandardsDecision:
             elif aggregation == 'COUNT':
                 result = keep(Decimal(sum(1 for _ in values)))
             elif aggregation in ('MIN', 'MAX'):
-                result = keep(_collect_extreme(values, aggregation, budget.spend))
+                result = keep(_collect_extreme(values, aggregation, spend))
             else:
                 result = [keep(value) for value in values]
         else:
             result, best = output_value(matched[0][1])
             for rule_id, outputs in matched[1:]:
                 other, ranks = output_value(outputs)
-                if policy == 'ANY' and equal(result, other, budget.spend) is not True:
+                if policy == 'ANY' and equal(result, other, spend) is not True:
                     raise ValueError(f"Decision {self.decision_table.decision_id!r}: ANY rules "
                                      f"{matched[0][0]!r} and {rule_id!r} must have the same output")
                 if policy == 'PRIORITY' and ranks < best:
                     result, best = other, ranks
             keep(result)
-        budget.check()
+        check()
         return DecisionResult(result, tuple(rule_id for rule_id, _ in matched)), size
+
+
+class DecisionService(StandardsDecision):
+    """A service exposes the declared output decisions and checks its declared arguments."""
+
+    def __init__(self, *args, output_types, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.output_types = output_types
+
+    def invoke(self, inputs):
+        if not isinstance(inputs, dict) or inputs.keys() != self.required_inputs.keys():
+            raise ValueError(f'Service {self.definition.decision_id!r} requires inputs {list(self.required_inputs)!r}')
+        return self.evaluate(inputs).value
+
+    def evaluate(self, data):
+        for name, kind in self.required_inputs.items():
+            if name not in data or (data[name] is None and kind not in (None, 'Any')):
+                raise ValueError(f'Service {self.definition.decision_id!r}: missing required input {name!r}')
+        result = super().evaluate(data)
+        outputs = result.value['value'] if self.result_format == 'typed' else result.value
+        return DecisionResult(outputs, result.rule_ids)

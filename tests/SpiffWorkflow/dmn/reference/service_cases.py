@@ -4,6 +4,7 @@
 """Export pinned TCK cases and the two pricing catalogs used for service replay."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -81,8 +82,37 @@ def models(tck):
         yield dict(group, namespace=root.attrib['namespace'], model=root.attrib['name'])
 
 
+def check_engine(groups):
+    from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
+
+    for group in groups:
+        parser = BpmnDmnParser()
+        catalog = {ET.fromstring(xml).get('namespace'): {
+            'file': filename, 'version': 'reference', 'approvedSha256': sha256(xml.encode()).hexdigest()
+        } for filename, xml in group['files'].items()}
+        for filename, xml in group['files'].items():
+            parser.add_dmn_str(xml, filename, import_namespaces=catalog)
+        for row in group['cases']:
+            if 'service' in row:
+                service = parser.bind_dmn_service(row['service'], ('result',), catalog=catalog)
+                try:
+                    value = service.invoke(row['input'])
+                except ValueError:
+                    if row.get('tck_error'):
+                        continue
+                    raise
+            else:
+                value = parser.bind_dmn(row['decision'], ('result',), catalog=catalog).evaluate(row['input']).value
+            if row.get('tck_error') or value != row['expected']:
+                raise AssertionError(f"{row['name']}: got {value!r}")
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tck', type=Path, help='TestCases directory in the pinned DMN TCK checkout')
+    parser.add_argument('--check', action='store_true', help='check the same rows against SpiffWorkflow')
     args = parser.parse_args()
-    print(json.dumps(list(models(args.tck))))
+    if args.check:
+        check_engine(models(args.tck))
+    else:
+        print(json.dumps(list(models(args.tck))))

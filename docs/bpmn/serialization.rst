@@ -164,6 +164,25 @@ decisions, input data, business knowledge models or knowledge sources, call
 ``parser.get_dmn_model(reference)``. The ``decisions``, ``input_data``,
 ``business_knowledge`` and ``knowledge_sources`` maps contain the XML elements by ID.
 
+A named decision service accepts its declared input data and input decisions. A supplied
+input decision replaces that decision's own logic. Only public output decisions appear
+in the result. For example, this binds the service to a Business Rule Task and also
+shows how a core caller can invoke it directly::
+
+    for filename, xml in model_files.items():
+        parser.add_dmn_str(xml, filename, import_namespaces=catalog)
+    parser.bind_dmn_service("urn:example:pricing#quoteService", ("quote",), catalog=catalog)
+    outputs = parser.invoke_dmn_service("Quote service", {"Units": 3}, catalog=catalog)
+
+The reviewer supplies a catalog keyed by model namespace. Each entry contains a
+logical ``file`` name from ``model_files``, a nonempty ``version`` label and the
+``approvedSha256`` of the exact UTF-8 source. Include every transitive imported
+namespace. The root can also be listed. Declared aliases qualify imported decisions
+and functions in FEEL. A service returns typed values by public output name, such
+as ``{"Total": {"type": "number", "value": "0.31"}}``. The task snapshot stores
+the original documents, versions, import links and graph digest. A cold restore
+uses those documents after the files and catalog have been removed.
+
 The standards profile accepts declared input and decision names, dotted context paths,
 lists, ranges, comparisons, decimal arithmetic, and the three-valued operators
 ``and``, ``or`` and ``not()``. For example, ``customer.tier in ["gold", "silver"]``
@@ -186,7 +205,8 @@ supplies the result. Otherwise the result contains the named entries. A relation
 returns its rows in order, with column names as keys. The four forms can nest and
 use inputs and required decisions from the same model.
 The bounded evaluator accepts the built-in scalar types, lists and contexts.
-It reports an unsupported named item type on a boxed binding. A boxed expression
+A cataloged model can declare or import a named context type with up to 32 built-in,
+noncollection fields. A boxed context can include a decision table using its local entries. A boxed expression
 can have up to 2,048 XML nodes and 32 levels of nesting below its root.
 
 Two decisions can call the same business knowledge model. Give each decision a

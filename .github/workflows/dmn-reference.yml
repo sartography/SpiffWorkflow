@@ -64,13 +64,14 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/dmn-engine"
           "$RUNNER_TEMP/dmn-engine/bin/pip" install "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/dmn-engine/bin/python" policy_cases.py "$TCK_DIR" --check
-      - name: Check named decision services and imports with Apache KIE
+      - name: Check named decision services and imports with Apache KIE and SpiffWorkflow
         env:
           PYTHONPATH: ${{ github.workspace }}
           TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases
         run: |
           python3 -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" > target/service-cases.json
           java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/service-cases.json
+          "$RUNNER_TEMP/dmn-engine/bin/python" -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" --check
       - name: Check boxed decisions with Apache KIE and SpiffWorkflow
         env:
           TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases

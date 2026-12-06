@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
@@ -101,8 +102,18 @@ def check_replay(call):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('driver', nargs='+', help='test driver command and arguments (use absolute script paths)')
+    parser.add_argument('--stdio', action='store_true', help='exchange newline-delimited JSON with an installed host')
+    parser.add_argument('driver', nargs='*', help='test driver command and arguments (use absolute script paths)')
     args = parser.parse_args()
+
+    if args.stdio:
+        def exchange(request):
+            print(json.dumps(request), flush=True)
+            return json.loads(input())
+        check_replay(exchange)
+        sys.exit(0)
+    if not args.driver:
+        parser.error('supply a driver command or --stdio')
 
     def invoke(request):
         with TemporaryDirectory(prefix='dmn39-runtime-') as directory:

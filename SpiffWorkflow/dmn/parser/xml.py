@@ -46,14 +46,14 @@ def validate_dmn_tree(node, schemas, filename=None):
                                   file_name=filename, line_number=line) from None
 
 
-def read_dmn_xml(source, filename=None, *, schemas=None):
+def read_dmn_xml(source, filename=None, *, schemas=None, import_namespaces=()):
     """Return a validated root. Pass original bytes to honor the XML encoding declaration."""
-    node = parse_dmn_xml(source, filename)
+    node = parse_dmn_xml(source, filename, import_namespaces=import_namespaces)
     validate_dmn_tree(node, SCHEMAS if schemas is None else schemas, filename)
     return node
 
 
-def parse_dmn_xml(source, filename=None):
+def parse_dmn_xml(source, filename=None, *, import_namespaces=()):
     """Parse a DMN document and reject DTDs and external resources."""
     encoding = 'utf-8' if isinstance(source, str) else None
     parser = etree.XMLParser(encoding=encoding, load_dtd=False, resolve_entities=False, no_network=True)
@@ -72,14 +72,19 @@ def parse_dmn_xml(source, filename=None):
     if root.localname != 'definitions' or root.namespace is None:
         raise ValidationException('Unsupported DMN model namespace or root element', file_name=filename)
     model_ns = root.namespace
-    local_refs = ('', node.get('namespace'), str(filename) if filename is not None else None)
+    declared = node.findall('{%s}import' % model_ns)
+    allowed = {e.get('namespace') for e in declared if e.get('namespace') in import_namespaces
+               and e.get('importType') in SCHEMAS and e.get('name')}
+    local_refs = {'', node.get('namespace'), str(filename) if filename is not None else None} | allowed
     for element in node.iter(etree.Element):
         tag = etree.QName(element)
         href = element.get('href')
         cross_model = (tag.namespace == model_ns and href is not None and
                        ('#' not in href or href.rsplit('#', 1)[0] not in local_refs))
         if (tag.namespace == _XINCLUDE or _XML_BASE in element.attrib or
-                (tag.namespace == model_ns and tag.localname == 'import') or cross_model):
+                (tag.namespace == model_ns and tag.localname == 'import' and
+                 (element.getparent() is not node or element.get('namespace') not in allowed
+                  or element.get('importType') not in SCHEMAS)) or cross_model):
             raise ValidationException('DMN must not request an external resource', file_name=filename,
                                       line_number=element.sourceline)
 
