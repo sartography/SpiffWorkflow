@@ -28,7 +28,7 @@ from SpiffWorkflow.dmn.engine.DMNEngine import DMNEngine
 from SpiffWorkflow.dmn.engine.standards import BoxedExpression, StandardsDecision
 from SpiffWorkflow.dmn.engine import feel
 from SpiffWorkflow.dmn.engine.feel_values import TYPES
-from .boxed import compile_box, decision_logic
+from .boxed import bind_knowledge_model, compile_box, decision_logic
 
 from SpiffWorkflow.dmn.specs.model import (
     Decision,
@@ -75,7 +75,9 @@ class DMNParser(NodeParser):
         self.decisions = {}
         self.input_data = {}
         self.knowledge_sources = {}
-        kinds = {'decision': self.decisions, 'inputData': self.input_data, 'knowledgeSource': self.knowledge_sources}
+        self.business_knowledge = {}
+        kinds = {'decision': self.decisions, 'inputData': self.input_data, 'knowledgeSource': self.knowledge_sources,
+                 'businessKnowledgeModel': self.business_knowledge}
         seen = set()
         for element in self.node.iterchildren(f'{{{self.nsmap["dmn"]}}}*'):
             index = kinds.get(etree.QName(element).localname)
@@ -128,25 +130,42 @@ class DMNParser(NodeParser):
         compiled, visiting = {}, []
         graph = self.decisions[decision_id].find('dmn:informationRequirement/dmn:requiredDecision', self.nsmap) is not None
 
-        def compile_decision(key):
+        def compile_element(key):
             if key in compiled:
                 return compiled[key]
             if key in visiting:
-                raise ValueError('Decision cycle: ' + ' -> '.join(visiting + [key]))
+                kind = 'Knowledge requirement' if key in self.business_knowledge else 'Decision'
+                raise ValueError(kind + ' cycle: ' + ' -> '.join(visiting + [key]))
             if len(compiled) + len(visiting) >= 128:
-                raise ValueError(f'Decision {decision_id!r}: graph exceeds 128 decisions')
+                raise ValueError(f'Decision {decision_id!r}: graph exceeds 128 decisions and knowledge models in total')
             visiting.append(key)
-            node = self.decisions[key]
-            if node.find('dmn:knowledgeRequirement', self.nsmap) is not None:
-                raise ValueError(f'Decision {key!r}: unsupported knowledge requirement')
+            node = self.business_knowledge[key] if key in self.business_knowledge else self.decisions[key]
+            functions = {}
+            for requirement in node.findall('dmn:knowledgeRequirement', self.nsmap):
+                target = requirement.find('dmn:requiredKnowledge', self.nsmap)
+                if target is None:
+                    raise ValueError(f'DMN element {key!r}: expected a required knowledge model')
+                ref = self._local_reference(target, self.business_knowledge, key)
+                name = self.business_knowledge[ref].get('name')
+                if not name or name in functions:
+                    raise ValueError(f'DMN element {key!r}: ambiguous function name {name!r}')
+                functions[name] = compile_element(ref)
+            if key in self.business_knowledge:
+                feel.check_language(self.node.get('expressionLanguage'))
+                logic = node.find('dmn:encapsulatedLogic', self.nsmap)
+                if logic is None:
+                    raise ValueError(f'Business knowledge model {key!r} has no function definition')
+                compiled[key] = bind_knowledge_model(logic, node.find('dmn:variable', self.nsmap), functions)
+                visiting.pop()
+                return compiled[key]
             dependencies, inputs = {}, {}
             for target, ref, is_decision in self._requirements(node):
                 variable = target.find('dmn:variable', self.nsmap)
                 name = (variable.get('name') if variable is not None else None) or target.get('name') or ref
-                if name in dependencies or name in inputs:
+                if name in dependencies or name in inputs or name in functions:
                     raise ValueError(f'Decision {key!r}: ambiguous input name {name!r}')
                 if is_decision:
-                    dependencies[name] = compile_decision(ref)
+                    dependencies[name] = compile_element(ref)
                 else:
                     inputs[name] = variable.get('typeRef') if variable is not None else None
             logic = decision_logic(node)
@@ -159,18 +178,28 @@ class DMNParser(NodeParser):
                     for kind in inputs.values():
                         if kind and kind != 'Any' and kind not in TYPES:
                             raise ValueError(f'Unsupported boxed input type {kind!r}')
-                    expression = compile_box(logic, node.find('dmn:variable', self.nsmap), inputs.keys() | dependencies.keys())
+                    scope = inputs.keys() | dependencies.keys() | functions.keys()
+                    expression = compile_box(logic, node.find('dmn:variable', self.nsmap), scope)
                 except ValueError as exc:
                     raise ValueError(f'Decision {key!r}: {exc}') from exc
                 definition = BoxedExpression(key, self.namespace, self.source, self._source_digest, expression)
                 required = inputs
             bound = StandardsDecision(definition, output_path, cancelled, dependencies=dependencies,
-                                      required_inputs=required, result_format=result_format)
+                                      required_inputs=required, functions=functions, result_format=result_format)
             compiled[key] = bound
             visiting.pop()
             return bound
 
-        return compile_decision(decision_id)
+        return compile_element(decision_id)
+
+    def _local_reference(self, element, index, owner):
+        href = element.get('href', '')
+        document, fragment, key = href.rpartition('#')
+        if (not fragment or document not in ('', self.namespace, self.filename) or key not in index
+                or element.xpath('ancestor-or-self::*[@xml:base]')):
+            kind = etree.QName(element).localname
+            raise ValueError(f'Decision {owner!r}: cannot resolve {kind} {href!r} in the approved model')
+        return key
 
     def _requirements(self, decision):
         for requirement in decision.findall('dmn:informationRequirement', self.nsmap):
@@ -178,15 +207,10 @@ class DMNParser(NodeParser):
             if len(refs) != 1:
                 raise ValueError(f'Decision {self._id(decision)!r}: expected one information requirement target')
             reference = refs[0]
-            href = reference.get('href', '')
-            document, fragment, key = href.rpartition('#')
             kind = etree.QName(reference).localname
             is_decision = kind == 'requiredDecision'
             index = self.decisions if is_decision else self.input_data
-            if (not fragment or document not in ('', self.namespace, self.filename) or key not in index
-                    or reference.xpath('ancestor-or-self::*[@xml:base]')):
-                raise ValueError(f'Decision {self._id(decision)!r}: cannot resolve {kind} {href!r} '
-                                 'in the approved model')
+            key = self._local_reference(reference, index, self._id(decision))
             yield index[key], key, is_decision
 
     def _id(self, node):

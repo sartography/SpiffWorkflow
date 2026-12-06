@@ -160,8 +160,9 @@ An information requirement can refer to a decision or input in the approved file
 Each decision sees the results of its direct dependencies under their variable names.
 A shared decision runs once per call. A collected value remains a list, even when it
 contains one item. Only the root decision writes to the workflow. To inspect a model's
-decisions, input data or knowledge sources, call ``parser.get_dmn_model(reference)``.
-The ``decisions``, ``input_data`` and ``knowledge_sources`` maps contain the XML elements by ID.
+decisions, input data, business knowledge models or knowledge sources, call
+``parser.get_dmn_model(reference)``. The ``decisions``, ``input_data``,
+``business_knowledge`` and ``knowledge_sources`` maps contain the XML elements by ID.
 
 The standards profile accepts declared input and decision names, dotted context paths,
 lists, ranges, comparisons, decimal arithmetic, and the three-valued operators
@@ -188,6 +189,22 @@ The bounded evaluator accepts the built-in scalar types, lists and contexts.
 It reports an unsupported named item type on a boxed binding. A boxed expression
 can have up to 2,048 XML nodes and 32 levels of nesting below its root.
 
+Two decisions can call the same business knowledge model. Give each decision a
+``knowledgeRequirement`` that points to that model. Its FEEL function uses its
+formal parameters and its own required knowledge models. A boxed invocation
+binds arguments by name. A literal such as ``Line fee(amount, 3)`` binds them in
+order. A local ``function(x) x + base`` keeps the value of ``base`` from the
+scope where it was defined. A call with a missing or extra argument stops the
+decision before it writes the result.
+
+A boxed conditional evaluates the branch selected by its boolean condition.
+A boxed filter evaluates a boolean match for each item. A boxed ``for``
+expression binds its iterator variable and returns one result per item, in
+order. An empty collection returns an empty list. A single value is treated as
+a collection of one item. In the ``reusable_fee.dmn`` test model, the same
+function returns 8 for the single fee and prices each nonnegative amount in
+the batch. For input ``[4, -2, 0, 4, 3]``, the batch returns ``[12, 0, 12, 9]``.
+
 To keep FEEL types across a JSON boundary, select the result format on the binding::
 
     decision = parser.bind_dmn("quote", ("review", "quote"), result_format="typed")
@@ -200,7 +217,9 @@ keeps the selected format on restore.
 
 Expressions and input strings have a 256-character limit. An expression can have
 up to 128 tokens. Each table can have up to 1,024 rules, 32 columns and 16,384 rule
-cells. A call can reach up to 128 decisions. The whole graph shares a one-second
+cells. A graph can contain up to 128 decisions and business knowledge models in
+total. A function call can nest up to 16 levels. Calls and collection items
+share the caller's work budget. The whole graph shares a one-second
 deadline, a 262,144-unit work limit and a 65,536-unit result limit. Expressions,
 input and output data all count toward the work limit. Pass a host callback as
 ``cancelled=`` to stop evaluation before it writes a result.
