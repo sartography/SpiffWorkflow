@@ -52,17 +52,19 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
     def to_dict(self, spec):
         attrs = self.get_default_attributes(spec)
         engine = spec.dmnEngine
-        table = engine.decision_table
+        definition = engine.definition
         standards = isinstance(engine, StandardsDecision)
-        if table.source is None:
+        if definition.source is None:
             if standards:
                 raise ValueError("A standards decision requires its source DMN")
             original = getattr(engine, 'saved_table', None)
-            attrs['decision_table'] = deepcopy(original) if original is not None else self.decision_table_to_dict(table)
+            attrs['decision_table'] = deepcopy(original) if original is not None else self.decision_table_to_dict(definition)
         else:
-            attrs.update(dmn_model_ref=table.source.ref, dmn_namespace=table.model_namespace,
-                         dmn_decision_id=table.decision_id, dmn_execution_profile='standards' if standards else 'legacy',
+            attrs.update(dmn_model_ref=definition.source.ref, dmn_namespace=definition.model_namespace,
+                         dmn_decision_id=definition.decision_id, dmn_execution_profile='standards' if standards else 'legacy',
                          dmn_output_path=list(engine.output_path) if standards else None)
+            if standards and engine.result_format != 'json':
+                attrs['dmn_result_format'] = engine.result_format
         return attrs
 
     def from_dict(self, dct, *, dmn_models=None):
@@ -72,7 +74,7 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
         if 'decision_table' in attrs:
             saved = attrs.pop('decision_table')
             table = self.decision_table_from_dict(saved)
-            if attrs.pop('dmn_execution_profile', 'legacy') != 'legacy' or 'dmn_output_path' in attrs:
+            if attrs.pop('dmn_execution_profile', 'legacy') != 'legacy' or 'dmn_output_path' in attrs or 'dmn_result_format' in attrs:
                 raise ValueError("An unversioned decision table requires the legacy profile")
             engine = DMNEngine(table)
             engine.saved_table = deepcopy(saved)
@@ -89,8 +91,8 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
                 raise ValueError("Missing saved DMN output path")
             path = attrs.pop('dmn_output_path')
             if profile == 'standards' and isinstance(path, list):
-                engine = model.bind(key, tuple(path), self.cancelled)
-            elif profile == 'legacy' and path is None:
+                engine = model.bind(key, tuple(path), self.cancelled, result_format=attrs.pop('dmn_result_format', 'json'))
+            elif profile == 'legacy' and path is None and 'dmn_result_format' not in attrs:
                 engine = model.legacy_engine()
             else:
                 raise ValueError(f"Unsupported saved DMN execution profile or output path for {key!r}: {profile!r}")
