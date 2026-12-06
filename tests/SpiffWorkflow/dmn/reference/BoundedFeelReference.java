@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Sartography
 // SPDX-License-Identifier: LGPL-3.0-or-later
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -11,6 +13,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import org.kie.api.io.Resource;
+import org.kie.dmn.api.core.DMNDecisionResult.DecisionEvaluationStatus;
+import org.kie.dmn.api.core.DMNResult;
 import org.kie.dmn.core.internal.utils.DMNRuntimeBuilder;
 import org.kie.internal.io.ResourceFactory;
 
@@ -21,17 +26,30 @@ class BoundedFeelReference {
         var inputs = new TypeReference<Map<String, Object>>() {};
         int count = 0;
         for (var group : json.readTree(System.in)) {
-            var resource = ResourceFactory.newByteArrayResource(group.get("xml").asText().getBytes(StandardCharsets.UTF_8));
+            List<Resource> resources = new ArrayList<>();
+            if (group.has("files")) {
+                for (var file : group.get("files").properties()) {
+                    resources.add(ResourceFactory.newByteArrayResource(file.getValue().asText().getBytes(StandardCharsets.UTF_8))
+                        .setSourcePath(file.getKey()));
+                }
+            } else {
+                resources.add(ResourceFactory.newByteArrayResource(group.get("xml").asText().getBytes(StandardCharsets.UTF_8)));
+            }
             var runtime = DMNRuntimeBuilder.fromDefaults().buildConfiguration()
-                .fromResources(List.of(resource)).getOrElseThrow(IllegalStateException::new);
-            var model = runtime.getModels().get(0);
-            if (model.hasErrors()) throw new AssertionError(model.getMessages());
+                .fromResources(resources).getOrElseThrow(IllegalStateException::new);
+            for (var compiled : runtime.getModels()) {
+                if (compiled.hasErrors()) throw new AssertionError(compiled.getMessages());
+            }
+            var model = group.has("files") ? runtime.getModel(group.get("namespace").asText(), group.get("model").asText())
+                                          : runtime.getModels().get(0);
+            if (model == null) throw new AssertionError("Cannot find root model " + group.path("root"));
             for (var row : group.get("cases")) {
                 var name = row.get("name").asText();
                 var input = runtime.newContext();
                 json.convertValue(row.get("input"), inputs).forEach(input::set);
-                var id = group.get("decision").asText();
-                var result = runtime.evaluateById(model, input, id);
+                var id = row.path("decision").asText(group.path("decision").asText());
+                var result = row.has("service") ? runtime.evaluateDecisionService(model, input, row.get("service").asText())
+                                                : runtime.evaluateById(model, input, id);
                 var error = row.has("kie_error") ? row.get("kie_error") : row.get("error");
                 if (error != null) {
                     var message = error.asText();
@@ -42,7 +60,8 @@ class BoundedFeelReference {
                     continue;
                 }
                 if (result.hasErrors()) throw new AssertionError(name + ": " + result.getMessages());
-                JsonNode actual = json.valueToTree(result.getDecisionResultById(id).getResult());
+                JsonNode actual = row.has("service") ? publicOutputs(json, result)
+                                                     : json.valueToTree(result.getDecisionResultById(id).getResult());
                 var expected = row.has("kie_expected") ? row.get("kie_expected") : row.get("expected");
                 if (!matches(actual, expected, group.path("unordered").asBoolean())) {
                     throw new AssertionError(name + ": expected " + expected + ", got " + actual);
@@ -52,6 +71,24 @@ class BoundedFeelReference {
         }
         if (count == 0) throw new AssertionError("No decision cases");
         System.out.println(count + " decision cases passed");
+    }
+
+    private static JsonNode publicOutputs(ObjectMapper json, DMNResult result) {
+        var outputs = json.createObjectNode();
+        for (var decision : result.getDecisionResults()) {
+            var name = decision.getDecisionName();
+            if (decision.getEvaluationStatus() != DecisionEvaluationStatus.SUCCEEDED || outputs.has(name)) {
+                throw new AssertionError("Unexpected decision result: " + name + " " + decision.getEvaluationStatus());
+            }
+            var value = decision.getResult();
+            var typed = outputs.putObject(name);
+            if (value == null) typed.put("type", "null").putNull("value");
+            else if (value instanceof BigDecimal n) typed.put("type", "number").put("value", n.stripTrailingZeros().toPlainString());
+            else if (value instanceof LocalDate date) typed.put("type", "date").put("value", date.toString());
+            else if (value instanceof String s) typed.put("type", "string").put("value", s);
+            else throw new AssertionError("Unsupported service result type: " + value.getClass());
+        }
+        return outputs;
     }
 
     private static boolean matches(JsonNode actual, JsonNode expected, boolean unordered) {

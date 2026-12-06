@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="services" name="Pricing" namespace="urn:example:pricing">
+  <import name="Prices" namespace="urn:example:prices" importType="https://www.omg.org/spec/DMN/20230324/MODEL/"/>
+  <import name="Fees" namespace="urn:example:fees" importType="https://www.omg.org/spec/DMN/20230324/MODEL/"/>
+  <inputData id="units" name="Units">
+    <variable name="Units" typeRef="number"/>
+  </inputData>
+  <decision id="net" name="Net">
+    <variable name="Net" typeRef="number"/>
+    <informationRequirement><requiredInput href="#units"/></informationRequirement>
+    <informationRequirement><requiredDecision href="urn:example:prices#rate"/></informationRequirement>
+    <literalExpression><text>Units * Prices.Rate</text></literalExpression>
+  </decision>
+  <decision id="total" name="Total">
+    <variable name="Total" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#net"/></informationRequirement>
+    <informationRequirement><requiredDecision href="urn:example:fees#rate"/></informationRequirement>
+    <literalExpression><text>Net + Fees.Rate</text></literalExpression>
+  </decision>
+  <decision id="due" name="Due">
+    <variable name="Due" typeRef="date"/>
+    <literalExpression><text>date("2026-12-14")</text></literalExpression>
+  </decision>
+  <decision id="fee" name="Fee">
+    <variable name="Fee" typeRef="number"/>
+    <informationRequirement><requiredInput href="#units"/></informationRequirement>
+    <informationRequirement><requiredDecision href="urn:example:fees#rate"/></informationRequirement>
+    <literalExpression><text>Units * Fees.Rate</text></literalExpression>
+  </decision>
+  <decisionService id="quoteService" name="Quote service">
+    <variable name="Quote service"/>
+    <outputDecision href="#total"/>
+    <outputDecision href="#due"/>
+    <encapsulatedDecision href="#net"/>
+    <inputData href="#units"/>
+  </decisionService>
+  <decisionService id="feeService" name="Fee service">
+    <variable name="Fee service"/>
+    <outputDecision href="#fee"/>
+    <inputData href="#units"/>
+  </decisionService>
+</definitions>
