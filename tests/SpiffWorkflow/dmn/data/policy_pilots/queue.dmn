@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="queueModel" name="Document review queue" namespace="urn:spiff:pilot:queue">
+  <inputData id="amountData" name="amount"><variable id="amountVariable" name="amount" typeRef="number"/></inputData>
+  <inputData id="missingPOData" name="missingPO"><variable id="missingPOVariable" name="missingPO" typeRef="boolean"/></inputData>
+  <inputData id="lowConfidenceData" name="lowConfidence"><variable id="lowConfidenceVariable" name="lowConfidence" typeRef="boolean"/></inputData>
+  <decision id="queue" name="Document review queue">
+    <informationRequirement id="needsamount"><requiredInput href="#amountData"/></informationRequirement>
+    <informationRequirement id="needsmissingPO"><requiredInput href="#missingPOData"/></informationRequirement>
+    <informationRequirement id="needslowConfidence"><requiredInput href="#lowConfidenceData"/></informationRequirement>
+    <decisionTable id="queueTable" hitPolicy="FIRST">
+      <input id="amountColumn" label="Invoice amount"><inputExpression id="amountExpression" typeRef="number"><text>amount</text></inputExpression></input>
+      <input id="missingPOColumn" label="Purchase order missing"><inputExpression id="missingPOExpression" typeRef="boolean"><text>missingPO</text></inputExpression></input>
+      <input id="lowConfidenceColumn" label="Low confidence"><inputExpression id="lowConfidenceExpression" typeRef="boolean"><text>lowConfidence</text></inputExpression></input>
+      <output id="queueNameColumn" name="queueName" label="Queue" typeRef="string">
+        <defaultOutputEntry id="defaultValue"><text>"Default"</text></defaultOutputEntry>
+      </output>
+      <rule id="missingPurchaseOrder">
+        <inputEntry id="poThreshold"><text>&gt; 10000</text></inputEntry>
+        <inputEntry id="missingPurchaseOrder_missingPO"><text>true</text></inputEntry>
+        <inputEntry id="missingPurchaseOrder_lowConfidence"><text>-</text></inputEntry>
+        <outputEntry id="missingPurchaseOrderResult"><text>"AP approval"</text></outputEntry>
+      </rule>
+      <rule id="checkDocument">
+        <inputEntry id="checkDocument_amount"><text>-</text></inputEntry>
+        <inputEntry id="checkDocument_missingPO"><text>-</text></inputEntry>
+        <inputEntry id="checkDocument_lowConfidence"><text>true</text></inputEntry>
+        <outputEntry id="checkDocumentResult"><text>"Data quality"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
