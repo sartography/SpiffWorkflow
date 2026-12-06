@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="quotes" name="Quotes" namespace="urn:example:boxed-quotes">
+  <decision id="unit" name="Unit">
+    <variable name="Unit" typeRef="number"/>
+    <literalExpression><text>0.09</text></literalExpression>
+  </decision>
+  <decision id="quote" name="Quote">
+    <variable name="Quote"/>
+    <informationRequirement><requiredDecision href="#unit"/></informationRequirement>
+    <context>
+      <contextEntry><variable name="amount" typeRef="number"/>
+        <literalExpression><text>3 * Unit</text></literalExpression>
+      </contextEntry>
+      <contextEntry><variable name="due" typeRef="date"/>
+        <literalExpression><text>date("2026-12-07")</text></literalExpression>
+      </contextEntry>
+      <contextEntry><variable name="items"/>
+        <list>
+          <literalExpression><text>amount</text></literalExpression>
+          <literalExpression><text>null</text></literalExpression>
+          <literalExpression><text>amount</text></literalExpression>
+        </list>
+      </contextEntry>
+      <contextEntry><variable name="offers"/>
+        <relation>
+          <column name="label" typeRef="string"/><column name="cost" typeRef="number"/>
+          <row>
+            <literalExpression><text>"regular"</text></literalExpression>
+            <literalExpression><text>amount</text></literalExpression>
+          </row>
+          <row>
+            <literalExpression><text>"sample"</text></literalExpression>
+            <literalExpression><text>0</text></literalExpression>
+          </row>
+        </relation>
+      </contextEntry>
+    </context>
+  </decision>
+</definitions>

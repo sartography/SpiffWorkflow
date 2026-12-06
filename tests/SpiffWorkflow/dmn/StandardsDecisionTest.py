@@ -52,7 +52,7 @@ def compound_table():
     return etree.tostring(root)
 
 
-def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False, decision_id='scores'):
+def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False, decision_id='scores', result_format='json'):
     parser_cls, config, bpmn, process, task_id, ref = adapter
     parser = parser_cls()
     parser.add_bpmn_file(str(DATA.parent.parent / bpmn))
@@ -62,7 +62,7 @@ def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=Fals
     else:
         parser.add_dmn_str(source)
     if standards:
-        parser.bind_dmn(ref, PATH, cancelled=cancelled)
+        parser.bind_dmn(ref, PATH, cancelled=cancelled, result_format=result_format)
     wf = BpmnWorkflow(parser.get_spec(process))
     wf.get_next_task(state=TaskState.READY).set_data(x=3, rating=4, score=[6],
                                                      decision={'scores': [6], 'keep': 7}, unrelated='keep')

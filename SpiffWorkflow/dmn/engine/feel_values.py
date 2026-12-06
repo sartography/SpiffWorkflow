@@ -31,7 +31,8 @@ class Interval(NamedTuple):
 
 
 TYPES = {'number': Decimal, 'boolean': bool, 'string': str, 'date': date,
-         'days and time duration': timedelta, 'years and months duration': Months}
+         'days and time duration': timedelta, 'years and months duration': Months, 'list': list, 'context': dict}
+_TYPE_NAMES = {kind: name for name, kind in TYPES.items()} | {type(None): 'null', Interval: 'range'}
 
 
 def feel_date(value):
@@ -126,32 +127,39 @@ def read_value(value, spend, depth=0):
     raise ValueError('Unsupported FEEL value or type')
 
 
-def json_value(value, spend, depth=0):
+def json_value(value, spend, depth=0, *, typed=False):
     """Deliver interoperable workflow values after all dependent decisions finish."""
     spend()
     if depth > 128:
         raise ValueError('FEEL result exceeds the nesting limit')
     kind = type(value)
     if kind is Decimal:
-        if value == value.to_integral_value():
+        if typed:
+            value = str(value)
+        elif value == value.to_integral_value():
             if abs(value) <= MAX_INTEGER:
                 return int(value)
             raise ValueError('FEEL integer exceeds the safe JSON integer range for exact precision')
-        number = float(value)
-        if Decimal(str(number)) == value:
-            return number
-        raise ValueError('FEEL number cannot be written to JSON without precision loss')
-    if kind is list:
-        return [json_value(item, spend, depth + 1) for item in value]
-    if kind is dict:
-        return {key: json_value(item, spend, depth + 1) for key, item in value.items()}
-    if kind is date:
-        return value.isoformat()
-    if kind in (Months, timedelta):
-        return _duration_text(value)
-    if kind is Interval:
-        raise ValueError('A FEEL range cannot be written to JSON')
-    return value
+        else:
+            number = float(value)
+            if Decimal(str(number)) == value:
+                return number
+            raise ValueError('FEEL number cannot be written to JSON without precision loss')
+    elif kind is list:
+        value = [json_value(item, spend, depth + 1, typed=typed) for item in value]
+    elif kind is dict:
+        value = {key: json_value(item, spend, depth + 1, typed=typed) for key, item in value.items()}
+    elif kind is date:
+        value = value.isoformat()
+    elif kind in (Months, timedelta):
+        value = _duration_text(value)
+    elif kind is Interval:
+        if not typed:
+            raise ValueError('A FEEL range cannot be written to JSON')
+        value = {'low': json_value(value.low, spend, depth + 1, typed=True),
+                 'high': json_value(value.high, spend, depth + 1, typed=True),
+                 'closed_low': value.closed_low, 'closed_high': value.closed_high}
+    return {'type': _TYPE_NAMES[kind], 'value': value} if typed else value
 
 
 def equal(left, right, spend):

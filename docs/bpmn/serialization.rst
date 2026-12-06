@@ -173,6 +173,25 @@ written as a JSON number. Integers must be in the safe range from ``-(2**53 - 1)
 to ``2**53 - 1``. A conversion error leaves the workflow destination intact.
 Intermediate decision values retain their FEEL types until the root decision finishes.
 
+A standards decision can also use a literal expression, a boxed context, a list or
+a relation. A named context entry can use earlier entries. An unnamed final entry
+supplies the result. Otherwise the result contains the named entries. A relation
+returns its rows in order, with column names as keys. The four forms can nest and
+use inputs and required decisions from the same model.
+The bounded evaluator accepts the built-in scalar types, lists and contexts.
+It reports an unsupported named item type on a boxed binding. A boxed expression
+can have up to 2,048 XML nodes and 32 levels of nesting below its root.
+
+To keep FEEL types across a JSON boundary, select the result format on the binding::
+
+    decision = parser.bind_dmn("quote", ("review", "quote"), result_format="typed")
+
+Each value then has a ``type`` and a ``value``. For example, the decimal 0.27
+becomes ``{"type": "number", "value": "0.27"}``. A date has type ``date`` and
+an ISO date string. A context contains a map of typed entries. A list contains
+typed items in source order. Plain JSON remains the default. A saved workflow
+keeps the selected format on restore.
+
 Expressions and input strings have a 256-character limit. An expression can have
 up to 128 tokens. Each table can have up to 1,024 rules, 32 columns and 16,384 rule
 cells. A call can reach up to 128 decisions. The whole graph shares a one-second

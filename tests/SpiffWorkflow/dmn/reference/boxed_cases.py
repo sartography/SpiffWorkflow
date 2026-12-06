@@ -1,0 +1,42 @@
+# Copyright (C) 2026 Sartography
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+"""Compare selected original TCK decisions and the local boxed quote."""
+
+import argparse
+import json
+from pathlib import Path
+
+
+def models(tck):
+    examples = [
+        ('compliance-level-2/0100-feel-constants', [('d_Decision1', True), ('d_Decision2', False)]),
+        ('compliance-level-3/1146-feel-context-put-function', [('_context01', {'a': 1}), ('_nestedContext01', {'a': {'b': 1}})]),
+    ]
+    for path, decisions in examples:
+        directory = tck / path
+        xml = (directory / (directory.name + '.dmn')).read_text(encoding='utf-8')
+        for decision, expected in decisions:
+            yield {'decision': decision, 'xml': xml, 'cases': [{'name': decision, 'input': {}, 'expected': expected}]}
+    quote = Path(__file__).resolve().parents[1] / 'data/boxed_quote.dmn'
+    expected = {'amount': 0.27, 'due': '2026-12-07', 'items': [0.27, None, 0.27],
+                'offers': [{'label': 'regular', 'cost': 0.27}, {'label': 'sample', 'cost': 0}]}
+    yield {'decision': 'quote', 'xml': quote.read_text(encoding='utf-8'),
+           'cases': [{'name': 'boxed quote', 'input': {}, 'expected': expected}]}
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('tck', type=Path, help='pinned TCK TestCases directory')
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args()
+    if args.check:
+        from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
+        for model in models(args.tck):
+            dmn = BpmnDmnParser()
+            dmn.add_dmn_str(model['xml'])
+            value = dmn.bind_dmn(model['decision'], ('result',)).evaluate({}).value
+            if value != model['cases'][0]['expected']:
+                raise AssertionError(f"{model['decision']}: got {value!r}")
+    else:
+        print(json.dumps(list(models(args.tck))))
