@@ -43,8 +43,19 @@ class BpmnProcessSpecConverter(BpmnConverter):
             task_dict = self.registry.convert(task_spec)
             dct['task_specs'][name] = task_dict
             if 'dmn_model_ref' in task_dict:
-                source = task_spec.dmnEngine.definition.source
-                dct.setdefault('dmn_models', {})[source.ref] = {'xml': source.xml, 'filename': source.filename}
+                engine = task_spec.dmnEngine
+                records = dct.setdefault('dmn_models', {})
+                graph = getattr(engine, 'model_graph', None)
+                if graph:
+                    for ns, model in graph.models.items():
+                        source = model.source
+                        record = {'xml': source.xml, 'filename': source.filename}
+                        if graph.aliases[ns]:
+                            record['imports'] = sorted(graph.aliases[ns])
+                        records[source.ref] = record
+                else:
+                    source = engine.definition.source
+                    records.setdefault(source.ref, {'xml': source.xml, 'filename': source.filename})
 
         return dct
 

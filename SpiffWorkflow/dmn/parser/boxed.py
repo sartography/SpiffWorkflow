@@ -8,7 +8,7 @@ from itertools import islice
 from lxml import etree
 
 from ..engine import feel
-from ..engine.feel_values import TYPES
+from ..engine.feel_values import RecordType, TYPES
 
 
 def _children(node, skip=()):
@@ -35,11 +35,11 @@ def decision_logic(node):
     return expressions[0]
 
 
-def _typed(expression, variable):
-    kind = variable.get('typeRef') if variable is not None else None
+def _typed(expression, variable, resolve_type):
+    kind = resolve_type(variable.get('typeRef')) if variable is not None else None
     if not kind or kind == 'Any':
         return expression
-    if kind not in TYPES:
+    if not isinstance(kind, RecordType) and kind not in TYPES:
         raise ValueError(f'Unsupported boxed expression type {kind!r}')
     return ('typed', expression, kind)
 
@@ -51,12 +51,10 @@ def _name(variable, attribute='name'):
     return name
 
 
-def bind_knowledge_model(logic, variable, functions):
-    _, formal, body = compile_box(logic, None, functions.keys())
-    return feel.Function(formal, _typed(body, variable), functions)
+def compile_box(node, variable, names, resolve_type, compile_table):
+    def typed(expression, variable):
+        return _typed(expression, variable, resolve_type)
 
-
-def compile_box(node, variable, names):
     if next(islice(node.iter(), 2048, None), None) is not None:
         raise ValueError('Boxed expression exceeds the size limit')
 
@@ -75,11 +73,11 @@ def compile_box(node, variable, names):
         elif tag in ('encapsulatedLogic', 'functionDefinition'):
             if element.get('kind', 'FEEL') != 'FEEL':
                 raise ValueError('Only FEEL function definitions are supported')
-            formal = feel.parameters((_name(param), param.get('typeRef'))
+            formal = feel.parameters((_name(param), resolve_type(param.get('typeRef')))
                                      for param in element.iterchildren(ns + 'formalParameter'))
             body = _one_expression(element, ('formalParameter',))
             local = set(scope) | {name for name, _ in formal}
-            return ('function', formal, _typed(child(body, local), element))
+            return ('function', formal, typed(child(body, local), element))
         elif tag == 'invocation':
             target = child(_one_expression(element, ('binding',)))
             bindings = {}
@@ -98,7 +96,7 @@ def compile_box(node, variable, names):
                 wrapper = element.find(ns + name)
                 if wrapper is None:
                     raise ValueError(f'Expected {name!r} in boxed {tag}')
-                return _typed(child(_one_expression(wrapper), names, fields=fields), wrapper)
+                return typed(child(_one_expression(wrapper), names, fields=fields), wrapper)
 
             if tag == 'conditional':
                 expression = ('conditional', *(part(name) for name in ('if', 'then', 'else')))
@@ -107,6 +105,8 @@ def compile_box(node, variable, names):
                 body = part('match' if tag == 'filter' else 'return', set(scope) | {name},
                             fields=filter_fields or tag == 'filter')
                 expression = (tag, part('in'), name, body)
+        elif tag == 'decisionTable':
+            expression = ('table', compile_table(element, scope))
         elif tag == 'list':
             expression = ('list', *(child(item) for item in _children(element)))
         elif tag == 'context':
@@ -119,7 +119,7 @@ def compile_box(node, variable, names):
                 children = list(_children(entry, ('variable',)))
                 if entry.tag != ns + 'contextEntry' or len(children) != 1:
                     raise ValueError('Expected one expression per context entry')
-                entries[name] = _typed(child(children[0], local), variable)
+                entries[name] = typed(child(children[0], local), variable)
                 if name is not None:
                     local.add(name)
             expression = ('context', *entries.items())
@@ -135,12 +135,12 @@ def compile_box(node, variable, names):
                 cells = list(_children(row))
                 if row.tag != ns + 'row' or len(cells) != len(columns):
                     raise ValueError('Expected one relation cell per column')
-                fields = [(name, _typed(child(cell), column))
+                fields = [(name, typed(child(cell), column))
                           for (name, column), cell in zip(columns.items(), cells)]
                 rows.append(('row', *fields))
             expression = ('list', *rows)
         else:
             raise ValueError(f'Unsupported boxed expression {tag!r}')
-        return _typed(expression, element)
+        return typed(expression, element)
 
-    return _typed(compile_node(node, names, 0), variable)
+    return typed(compile_node(node, names, 0), variable)

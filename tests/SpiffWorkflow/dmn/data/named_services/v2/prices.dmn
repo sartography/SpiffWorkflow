@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="prices" name="Price schedule" namespace="urn:example:prices">
+  <decision id="rate" name="Rate">
+    <variable name="Rate" typeRef="number"/>
+    <literalExpression><text>0.14</text></literalExpression>
+  </decision>
+</definitions>

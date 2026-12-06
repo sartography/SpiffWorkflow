@@ -29,7 +29,7 @@ jobs:
         run: |
           python3 feel_cases.py > target/feel-cases.json
           java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/feel-cases.json
-      - name: Get the pinned DMN policy tests
+      - name: Get the pinned DMN test cases
         uses: actions/checkout@v4
         with:
           repository: dmn-tck/tck
@@ -49,6 +49,8 @@ jobs:
             TestCases/compliance-level-2/0117-multi-any-hitpolicy
             TestCases/compliance-level-2/0118-multi-priority-hitpolicy
             TestCases/compliance-level-2/0119-multi-collect-hitpolicy
+            TestCases/compliance-level-3/0085-decision-services
+            TestCases/compliance-level-3/0086-import
             TestCases/compliance-level-3/1146-feel-context-put-function
             TestCases/compliance-level-3/1150-boxed-conditional
             TestCases/compliance-level-3/1151-boxed-filter
@@ -62,6 +64,14 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/dmn-engine"
           "$RUNNER_TEMP/dmn-engine/bin/pip" install "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/dmn-engine/bin/python" policy_cases.py "$TCK_DIR" --check
+      - name: Check named decision services and imports with Apache KIE and SpiffWorkflow
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases
+        run: |
+          python3 -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" > target/service-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/service-cases.json
+          "$RUNNER_TEMP/dmn-engine/bin/python" -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" --check
       - name: Check boxed decisions with Apache KIE and SpiffWorkflow
         env:
           TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases

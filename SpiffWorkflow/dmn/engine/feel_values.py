@@ -108,8 +108,22 @@ def _duration_text(value):
     return ('-' if negative else '') + 'P' + (f'{days}D' if days else '') + ('T' + text if text else '')
 
 
+class RecordType(NamedTuple):
+    name: str
+    fields: tuple
+
+
 def check_type(value, kind):
-    if value is not None and kind and type(value) is not TYPES[kind]:
+    if value is None or not kind or kind == 'Any':
+        return value
+    if isinstance(kind, RecordType):
+        if type(value) is not dict:
+            raise ValueError(f'Expected a context for {kind.name!r}')
+        for field, field_type in kind.fields:
+            if field not in value:
+                raise ValueError(f'Missing field {field!r} of {kind.name!r}')
+            check_type(value[field], field_type)
+    elif type(value) is not TYPES[kind]:
         raise ValueError('Unsupported FEEL value or type')
     return value
 
@@ -225,6 +239,12 @@ def logic(op, left, right):
 
 
 def arithmetic(op, left, right):
+    if op == '+' and (type(left) is str or type(right) is str):
+        if type(left) is not str or type(right) is not str:
+            raise ValueError('FEEL string concatenation requires two strings')
+        if len(left) + len(right) > 256:
+            raise ValueError('FEEL string exceeds the size limit')
+        return left + right
     try:
         if type(left) is Decimal and type(right) is Decimal:
             return _ARITHMETIC[op](left, right)

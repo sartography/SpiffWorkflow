@@ -22,6 +22,7 @@ from copy import deepcopy
 from ...bpmn.serializer.helpers.spec import TaskSpecConverter
 from ..engine.DMNEngine import DMNEngine
 from ..engine.standards import StandardsDecision
+from ..parser.catalog import ModelGraph
 from ..specs.model import DecisionTable, HitPolicy, Input, InputEntry, Output, OutputEntry, Rule
 
 
@@ -63,6 +64,8 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
             attrs.update(dmn_model_ref=definition.source.ref, dmn_namespace=definition.model_namespace,
                          dmn_decision_id=definition.decision_id, dmn_execution_profile='standards' if standards else 'legacy',
                          dmn_output_path=list(engine.output_path) if standards else None)
+            if standards and engine.model_graph:
+                attrs['dmn_import_graph'] = engine.model_graph.saved()
             if standards and engine.result_format != 'json':
                 attrs['dmn_result_format'] = engine.result_format
         return attrs
@@ -74,7 +77,7 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
         if 'decision_table' in attrs:
             saved = attrs.pop('decision_table')
             table = self.decision_table_from_dict(saved)
-            if attrs.pop('dmn_execution_profile', 'legacy') != 'legacy' or 'dmn_output_path' in attrs or 'dmn_result_format' in attrs:
+            if attrs.pop('dmn_execution_profile', 'legacy') != 'legacy' or 'dmn_output_path' in attrs or 'dmn_result_format' in attrs or 'dmn_import_graph' in attrs:
                 raise ValueError("An unversioned decision table requires the legacy profile")
             engine = DMNEngine(table)
             engine.saved_table = deepcopy(saved)
@@ -84,15 +87,21 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
             if model is None:
                 raise ValueError(f"Missing saved DMN model {ref!r}")
             namespace, key = attrs.pop('dmn_namespace', None), attrs.pop('dmn_decision_id', None)
-            if namespace != model.namespace or not isinstance(key, str) or key not in model.decisions:
+            if namespace != model.namespace or not isinstance(key, str) or (key not in model.decisions and key not in model.services):
                 raise ValueError(f"Unknown saved decision {namespace!r}#{key!r}")
             profile = attrs.pop('dmn_execution_profile', None)
             if 'dmn_output_path' not in attrs:
                 raise ValueError("Missing saved DMN output path")
             path = attrs.pop('dmn_output_path')
             if profile == 'standards' and isinstance(path, list):
-                engine = model.bind(key, tuple(path), self.cancelled, result_format=attrs.pop('dmn_result_format', 'json'))
-            elif profile == 'legacy' and path is None and 'dmn_result_format' not in attrs:
+                graph = None
+                if 'dmn_import_graph' in attrs:
+                    graph = ModelGraph.restore(model, attrs.pop('dmn_import_graph'), dmn_models)
+                elif key in model.services or model.node.find('dmn:import', model.nsmap) is not None:
+                    raise ValueError(f'Missing saved DMN import graph for {key!r}')
+                engine = model.bind(key, tuple(path), self.cancelled, result_format=attrs.pop('dmn_result_format', 'json'),
+                                    graph=graph)
+            elif profile == 'legacy' and path is None and 'dmn_result_format' not in attrs and 'dmn_import_graph' not in attrs and key in model.decisions:
                 engine = model.legacy_engine()
             else:
                 raise ValueError(f"Unsupported saved DMN execution profile or output path for {key!r}: {profile!r}")
