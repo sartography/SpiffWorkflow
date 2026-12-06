@@ -6,6 +6,8 @@
 import calendar
 import operator
 import re
+from collections import ChainMap
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Context, Decimal, DecimalException, ROUND_HALF_EVEN
 from typing import NamedTuple
@@ -30,8 +32,29 @@ class Interval(NamedTuple):
     closed_high: bool
 
 
+@dataclass(frozen=True, eq=False)
+class Function:
+    parameters: tuple
+    body: tuple
+    scope: dict
+
+    def bind(self, arguments, names, evaluate_argument):
+        if len(arguments) != len(self.parameters):
+            raise ValueError(f'Expected {len(self.parameters)} FEEL function arguments, got {len(arguments)}')
+        if names is not None:
+            by_name = dict(zip(names, arguments))
+            if by_name.keys() != {name for name, _ in self.parameters}:
+                raise ValueError('FEEL argument names must match the formal parameters')
+            arguments = [by_name[name] for name, _ in self.parameters]
+        local = {}
+        for (name, kind), argument in zip(self.parameters, arguments):
+            local[name] = check_type(evaluate_argument(argument), kind)
+        return ChainMap(local, self.scope)
+
+
 TYPES = {'number': Decimal, 'boolean': bool, 'string': str, 'date': date,
-         'days and time duration': timedelta, 'years and months duration': Months, 'list': list, 'context': dict}
+         'days and time duration': timedelta, 'years and months duration': Months, 'list': list, 'context': dict,
+         'function': Function}
 _TYPE_NAMES = {kind: name for name, kind in TYPES.items()} | {type(None): 'null', Interval: 'range'}
 
 
@@ -159,6 +182,8 @@ def json_value(value, spend, depth=0, *, typed=False):
         value = {'low': json_value(value.low, spend, depth + 1, typed=True),
                  'high': json_value(value.high, spend, depth + 1, typed=True),
                  'closed_low': value.closed_low, 'closed_high': value.closed_high}
+    elif kind is Function:
+        raise ValueError('A FEEL function cannot be written to JSON')
     return {'type': _TYPE_NAMES[kind], 'value': value} if typed else value
 
 

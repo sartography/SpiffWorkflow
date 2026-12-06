@@ -77,7 +77,8 @@ class StandardsDecision:
     collect_aggregations = ('SUM', 'COUNT', 'MIN', 'MAX')
     expression_language = 'FEEL'
 
-    def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None, result_format='json'):
+    def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None,
+                 functions=None, result_format='json'):
         if not isinstance(output_path, tuple) or not 1 <= len(output_path) <= 16 or not all(map(_name, output_path)):
             raise ValueError("The decision needs a tuple of simple workflow keys")
         if result_format not in ('json', 'typed'):
@@ -87,6 +88,7 @@ class StandardsDecision:
         self.result_format = result_format
         self.cancelled = cancelled
         self.dependencies = tuple((dependencies or {}).items())
+        self.functions = functions or {}
         self.required_inputs = required_inputs or {}
         if isinstance(table, BoxedExpression):
             return
@@ -104,8 +106,9 @@ class StandardsDecision:
         feel.check_language(table.expression_language)
         # Older, standalone tables declare their inputs through simple input columns.
         self.required_inputs = (required_inputs if required_inputs is not None else
-                                {col.expression: col.typeRef for col in table.inputs if _name(col.expression)})
-        scope = self.required_inputs.keys() | (dependencies or {}).keys()
+                                {col.expression: col.typeRef for col in table.inputs
+                                 if _name(col.expression) and col.expression not in self.functions})
+        scope = self.required_inputs.keys() | (dependencies or {}).keys() | self.functions.keys()
         if any(col.typeRef and col.typeRef not in TYPES for col in (*table.inputs, *table.outputs)):
             raise ValueError("Unsupported decision column type")
         self.inputs = {}
@@ -160,7 +163,8 @@ class StandardsDecision:
         def visit(decision):
             nonlocal remaining
             if decision not in completed:
-                scope = {name: visit(child).value for name, child in decision.dependencies}
+                scope = decision.functions.copy()
+                scope.update((name, visit(child).value) for name, child in decision.dependencies)
                 result, size = decision._evaluate(data, scope, budget, sizes, remaining)
                 completed[decision] = result
                 sizes[id(result.value)] = size

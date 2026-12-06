@@ -53,3 +53,8 @@ The boxed decision check runs the two literal decisions in TCK 0100 and the
 original flat and nested contexts used by TCK 1146. It also runs the local quote
 with a decimal, a date, duplicate list items, a null and two relation rows.
 Both engines use the same expected JSON. [TCK 0100](https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-2/0100-feel-constants) · [TCK 1146](https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-3/1146-feel-context-put-function)
+
+The same check runs the true and false branches in TCK 1150, both list results in
+1151 and both iterations in 1152. The local pricing model calls one function
+from two decisions, once by parameter name and once inside a loop. It also
+checks an empty batch. [Pinned boxed examples](https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-3) · [Pricing model](../data/reusable_fee.dmn)

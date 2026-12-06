@@ -18,6 +18,13 @@ def _children(node, skip=()):
             yield child
 
 
+def _one_expression(node, skip=()):
+    expressions = list(_children(node, skip))
+    if len(expressions) != 1:
+        raise ValueError(f'Expected one expression in {etree.QName(node).localname}')
+    return expressions[0]
+
+
 def decision_logic(node):
     metadata = ('question', 'allowedAnswers', 'variable', 'informationRequirement', 'knowledgeRequirement',
                 'authorityRequirement', 'supportedObjective', 'impactedPerformanceIndicator', 'decisionMaker',
@@ -37,27 +44,71 @@ def _typed(expression, variable):
     return ('typed', expression, kind)
 
 
-def _name(variable):
-    name = variable.get('name', '')
+def _name(variable, attribute='name'):
+    name = variable.get(attribute, '')
     if not name.strip() or len(name) > 256:
         raise ValueError('Expected a nonempty boxed expression name of up to 256 characters')
     return name
+
+
+def bind_knowledge_model(logic, variable, functions):
+    _, formal, body = compile_box(logic, None, functions.keys())
+    return feel.Function(formal, _typed(body, variable), functions)
 
 
 def compile_box(node, variable, names):
     if next(islice(node.iter(), 2048, None), None) is not None:
         raise ValueError('Boxed expression exceeds the size limit')
 
-    def compile_node(element, scope, depth):
+    def compile_node(element, scope, depth, filter_fields=False):
         if depth > 32:
             raise ValueError('Boxed expression exceeds the nesting limit')
+
+        def child(node, names=scope, *, fields=filter_fields):
+            return compile_node(node, names, depth + 1, fields)
+
         tag = etree.QName(element).localname
         ns = '{%s}' % etree.QName(element).namespace
         if tag == 'literalExpression':
             feel.check_language(element.get('expressionLanguage'))
-            expression = feel.expression(element.findtext(ns + 'text'), scope)
+            expression = feel.expression(element.findtext(ns + 'text'), scope, filter_fields=filter_fields)
+        elif tag in ('encapsulatedLogic', 'functionDefinition'):
+            if element.get('kind', 'FEEL') != 'FEEL':
+                raise ValueError('Only FEEL function definitions are supported')
+            formal = feel.parameters((_name(param), param.get('typeRef'))
+                                     for param in element.iterchildren(ns + 'formalParameter'))
+            body = _one_expression(element, ('formalParameter',))
+            local = set(scope) | {name for name, _ in formal}
+            return ('function', formal, _typed(child(body, local), element))
+        elif tag == 'invocation':
+            target = child(_one_expression(element, ('binding',)))
+            bindings = {}
+            for binding in element.iterchildren(ns + 'binding'):
+                parameter = binding.find(ns + 'parameter')
+                if parameter is None:
+                    raise ValueError('Expected an invocation parameter')
+                name = _name(parameter)
+                if name in bindings:
+                    raise ValueError('Invocation bindings need distinct parameter names')
+                argument = _one_expression(binding, ('parameter',))
+                bindings[name] = child(argument)
+            expression = ('call', target, tuple(bindings.values()), tuple(bindings))
+        elif tag in ('conditional', 'filter', 'for'):
+            def part(name, names=scope, *, fields=filter_fields):
+                wrapper = element.find(ns + name)
+                if wrapper is None:
+                    raise ValueError(f'Expected {name!r} in boxed {tag}')
+                return _typed(child(_one_expression(wrapper), names, fields=fields), wrapper)
+
+            if tag == 'conditional':
+                expression = ('conditional', *(part(name) for name in ('if', 'then', 'else')))
+            else:
+                name = 'item' if tag == 'filter' else _name(element, 'iteratorVariable')
+                body = part('match' if tag == 'filter' else 'return', set(scope) | {name},
+                            fields=filter_fields or tag == 'filter')
+                expression = (tag, part('in'), name, body)
         elif tag == 'list':
-            expression = ('list', *(compile_node(child, scope, depth + 1) for child in _children(element)))
+            expression = ('list', *(child(item) for item in _children(element)))
         elif tag == 'context':
             entries, local = {}, set(scope)
             for entry in _children(element):
@@ -68,7 +119,7 @@ def compile_box(node, variable, names):
                 children = list(_children(entry, ('variable',)))
                 if entry.tag != ns + 'contextEntry' or len(children) != 1:
                     raise ValueError('Expected one expression per context entry')
-                entries[name] = _typed(compile_node(children[0], local, depth + 1), variable)
+                entries[name] = _typed(child(children[0], local), variable)
                 if name is not None:
                     local.add(name)
             expression = ('context', *entries.items())
@@ -84,7 +135,7 @@ def compile_box(node, variable, names):
                 cells = list(_children(row))
                 if row.tag != ns + 'row' or len(cells) != len(columns):
                     raise ValueError('Expected one relation cell per column')
-                fields = [(name, _typed(compile_node(cell, scope, depth + 1), column))
+                fields = [(name, _typed(child(cell), column))
                           for (name, column), cell in zip(columns.items(), cells)]
                 rows.append(('row', *fields))
             expression = ('list', *rows)

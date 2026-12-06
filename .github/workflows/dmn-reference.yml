@@ -52,6 +52,9 @@ jobs:
             TestCases/compliance-level-3/0085-decision-services
             TestCases/compliance-level-3/0086-import
             TestCases/compliance-level-3/1146-feel-context-put-function
+            TestCases/compliance-level-3/1150-boxed-conditional
+            TestCases/compliance-level-3/1151-boxed-filter
+            TestCases/compliance-level-3/1152-boxed-for
       - name: Check hit policies with Apache KIE and SpiffWorkflow
         env:
           TCK_DIR: ${{ github.workspace }}/dmn-tck/TestCases/compliance-level-2

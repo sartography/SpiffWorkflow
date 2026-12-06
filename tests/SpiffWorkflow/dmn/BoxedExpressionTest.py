@@ -117,7 +117,7 @@ class BoxedExpressionTest(unittest.TestCase):
                 ('<relation><column name="c" typeRef="number"/><row>' + literal('"x"') + '</row></relation>', 'type'),
                 (literal('1', 'expressionLanguage="python"'), 'Expected FEEL'),
                 (literal('1', 'typeRef="unknown"'), 'Unsupported boxed expression type'),
-                ('<invocation/>', 'Unsupported boxed expression'),
+                ('<invocation/>', 'Expected one expression in invocation'),
                 ('<list>' * 34 + literal('1') + '</list>' * 34, 'nesting limit'),
                 ('<list>' + literal('1') * 1024 + '</list>', 'size limit')):
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
