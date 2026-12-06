@@ -23,7 +23,7 @@ The four local calls use two services in `Pricing` with `Units = 3`. `Prices` an
 
 The test edits only the imported price file in the same directory, tries the old approval, then runs with the approved v2 source. It removes the catalog and all source files before either v1 workflow resumes. The quote digest must change on the new call and match its saved value on replay. The suite also checks that the full saved source contains the original import links and both target models. The native test `ServiceReplayContractTest` checks the fixtures and the assertions with deliberate bad observations. `NamedServiceTest` runs the contract with the Spiff and Camunda adapters. Ed runs the same contract in its installed worker and CLI using the `--stdio` driver.
 
-From the repository root, set `TCK_TESTS` to the pinned checkout's `TestCases` directory. The second command takes an absolute path to a product test driver.
+From the repository root, set `TCK_TESTS` to the pinned checkout's `TestCases` directory. To run an external product test driver, supply its absolute path.
 
 ```sh
 python -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" --check
