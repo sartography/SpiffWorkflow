@@ -1,19 +1,23 @@
 // Copyright (C) 2026 Sartography
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import org.kie.dmn.core.internal.utils.DMNRuntimeBuilder;
 import org.kie.internal.io.ResourceFactory;
 
 class BoundedFeelReference {
     public static void main(String[] args) throws Exception {
-        var json = new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+        var dates = new SimpleModule().addSerializer(LocalDate.class, ToStringSerializer.instance);
+        var json = new ObjectMapper().registerModule(dates).enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
         var inputs = new TypeReference<Map<String, Object>>() {};
         int count = 0;
         for (var group : json.readTree(System.in)) {
@@ -46,8 +50,8 @@ class BoundedFeelReference {
                 count++;
             }
         }
-        if (count == 0) throw new AssertionError("No decision table cases");
-        System.out.println(count + " decision table cases passed");
+        if (count == 0) throw new AssertionError("No decision cases");
+        System.out.println(count + " decision cases passed");
     }
 
     private static boolean matches(JsonNode actual, JsonNode expected, boolean unordered) {

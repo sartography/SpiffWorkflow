@@ -39,6 +39,10 @@ class DMNEngine:
     def __init__(self, decision_table):
         self.decision_table = decision_table
 
+    @property
+    def definition(self):
+        return self.decision_table
+
     def check_support(self):
         """Let a host refuse an unsupported declaration before starting a legacy workflow."""
         table = self.decision_table

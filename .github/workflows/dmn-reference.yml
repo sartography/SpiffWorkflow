@@ -38,6 +38,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             TestCases/compliance-level-2/0006-simpletable-P1
+            TestCases/compliance-level-2/0100-feel-constants
             TestCases/compliance-level-2/0109-ruleOrder-hitpolicy
             TestCases/compliance-level-2/0110-outputOrder-hitpolicy
             TestCases/compliance-level-2/0112-ruleOrder-hitpolicy-singleinoutcol
@@ -48,6 +49,7 @@ jobs:
             TestCases/compliance-level-2/0117-multi-any-hitpolicy
             TestCases/compliance-level-2/0118-multi-priority-hitpolicy
             TestCases/compliance-level-2/0119-multi-collect-hitpolicy
+            TestCases/compliance-level-3/1146-feel-context-put-function
       - name: Check hit policies with Apache KIE and SpiffWorkflow
         env:
           TCK_DIR: ${{ github.workspace }}/dmn-tck/TestCases/compliance-level-2
@@ -57,3 +59,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/dmn-engine"
           "$RUNNER_TEMP/dmn-engine/bin/pip" install "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/dmn-engine/bin/python" policy_cases.py "$TCK_DIR" --check
+      - name: Check boxed decisions with Apache KIE and SpiffWorkflow
+        env:
+          TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases
+        run: |
+          python3 boxed_cases.py "$TCK_TESTS" > target/boxed-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/boxed-cases.json
+          "$RUNNER_TEMP/dmn-engine/bin/python" boxed_cases.py "$TCK_TESTS" --check

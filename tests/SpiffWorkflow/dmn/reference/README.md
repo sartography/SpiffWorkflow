@@ -16,3 +16,8 @@ The normal test suite uses local fixtures. GitHub Actions gets the pinned TCK fi
 python -m tests.SpiffWorkflow.dmn.reference.policy_cases "$TCK_DIR" > policy-cases.json
 python -m tests.SpiffWorkflow.dmn.reference.policy_cases "$TCK_DIR" --check
 ```
+
+The boxed decision check runs the two literal decisions in TCK 0100 and the
+original flat and nested contexts used by TCK 1146. It also runs the local quote
+with a decimal, a date, duplicate list items, a null and two relation rows.
+Both engines use the same expected JSON. [TCK 0100](https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-2/0100-feel-constants) · [TCK 1146](https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-3/1146-feel-context-put-function)

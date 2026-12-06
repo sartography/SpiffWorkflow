@@ -25,7 +25,10 @@ from lxml import etree
 from SpiffWorkflow.bpmn.parser.node_parser import NodeParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.dmn.engine.DMNEngine import DMNEngine
-from SpiffWorkflow.dmn.engine.standards import StandardsDecision
+from SpiffWorkflow.dmn.engine.standards import BoxedExpression, StandardsDecision
+from SpiffWorkflow.dmn.engine import feel
+from SpiffWorkflow.dmn.engine.feel_values import TYPES
+from .boxed import compile_box, decision_logic
 
 from SpiffWorkflow.dmn.specs.model import (
     Decision,
@@ -118,7 +121,7 @@ class DMNParser(NodeParser):
             raise ValidationException('Legacy execution requires a decision table', node=node, file_name=self.filename)
         return DMNEngine(self.decision.decisionTables[0])
 
-    def bind(self, decision_id, output_path, cancelled=None):
+    def bind(self, decision_id, output_path, cancelled=None, *, result_format='json'):
         """Compile only the decisions reachable from a host-approved root in this document."""
         if self.source_digest != self._source_digest:
             raise ValueError('The DMN document changed. Add the revised document before binding it.')
@@ -134,9 +137,8 @@ class DMNParser(NodeParser):
                 raise ValueError(f'Decision {decision_id!r}: graph exceeds 128 decisions')
             visiting.append(key)
             node = self.decisions[key]
-            tables = node.findall('dmn:decisionTable', self.nsmap)
-            if len(tables) != 1 or node.find('dmn:knowledgeRequirement', self.nsmap) is not None:
-                raise ValueError(f'Decision {key!r}: expected one supported decision table')
+            if node.find('dmn:knowledgeRequirement', self.nsmap) is not None:
+                raise ValueError(f'Decision {key!r}: unsupported knowledge requirement')
             dependencies, inputs = {}, {}
             for target, ref, is_decision in self._requirements(node):
                 variable = target.find('dmn:variable', self.nsmap)
@@ -147,9 +149,23 @@ class DMNParser(NodeParser):
                     dependencies[name] = compile_decision(ref)
                 else:
                     inputs[name] = variable.get('typeRef') if variable is not None else None
-            table = self._parse_table(Decision(key, node.get('name', '')), tables[0])
-            bound = StandardsDecision(table, output_path, cancelled, dependencies=dependencies,
-                                      required_inputs=inputs if graph or inputs else None)
+            logic = decision_logic(node)
+            if etree.QName(logic).localname == 'decisionTable':
+                definition = self._parse_table(Decision(key, node.get('name', '')), logic)
+                required = inputs if graph or inputs else None
+            else:
+                try:
+                    feel.check_language(self.node.get('expressionLanguage'))
+                    for kind in inputs.values():
+                        if kind and kind != 'Any' and kind not in TYPES:
+                            raise ValueError(f'Unsupported boxed input type {kind!r}')
+                    expression = compile_box(logic, node.find('dmn:variable', self.nsmap), inputs.keys() | dependencies.keys())
+                except ValueError as exc:
+                    raise ValueError(f'Decision {key!r}: {exc}') from exc
+                definition = BoxedExpression(key, self.namespace, self.source, self._source_digest, expression)
+                required = inputs
+            bound = StandardsDecision(definition, output_path, cancelled, dependencies=dependencies,
+                                      required_inputs=required, result_format=result_format)
             compiled[key] = bound
             visiting.pop()
             return bound

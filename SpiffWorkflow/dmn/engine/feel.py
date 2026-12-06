@@ -7,7 +7,7 @@ import json
 import re
 from decimal import Decimal, DecimalException
 
-from .feel_values import DECIMAL128, Interval, arithmetic, compare, contains, duration, equal, feel_date, logic
+from .feel_values import DECIMAL128, Interval, arithmetic, check_type, compare, contains, duration, equal, feel_date, logic
 
 
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
@@ -15,8 +15,15 @@ NUMBER = re.compile(r'(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 _TOKEN = re.compile(r'\s+|"(?:[^"\\\x00-\x1f]|\\.)*"|' + NUMBER.pattern +
                     r'|[A-Za-z][A-Za-z0-9_]*|\.\.|<=|>=|!=|.', re.DOTALL)
 CONSTANTS = {'true': True, 'false': False, 'null': None}
+_FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
+              ('20191111', '20211108', '20230324', '20240513')}
 _ORDER = {'or': 1, 'and': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, 'in': 3,
           '+': 4, '-': 4, '*': 5, '/': 5}
+
+
+def check_language(language):
+    if language not in (None, 'FEEL', 'feel') and language not in _FEEL_URIS:
+        raise ValueError(f'Unsupported decision expression language: {language!r}. Expected FEEL')
 
 
 class Parser:
@@ -52,6 +59,8 @@ class Parser:
             key = self.take()
             if not NAME.fullmatch(key):
                 raise ValueError('Expected a simple FEEL context key')
+            while NAME.fullmatch(self.next) and self.next not in _ORDER:
+                key += ' ' + self.take()
             node = ('path', node, key)
         while _ORDER.get(self.next, 0) >= minimum:
             op = self.take()
@@ -94,6 +103,15 @@ class Parser:
         if token.startswith('"'):
             return ('literal', json.loads(token))
         if NAME.fullmatch(token):
+            # FEEL uses the longest name in scope, including names with spaces.
+            name = token
+            for pos in range(self.pos, len(self.tokens)):
+                word = self.tokens[pos]
+                if not NAME.fullmatch(word):
+                    break
+                name += ' ' + word
+                if name in self.names:
+                    token, self.pos = name, pos + 1
             if self.next == '(':
                 if token not in ('date', 'duration', 'not'):
                     raise ValueError(f'Unsupported FEEL function {token!r}')
@@ -139,7 +157,20 @@ def evaluate(node, scope, spend):
         return scope[args[0]]
     if op == 'list':
         return [evaluate(item, scope, spend) for item in args]
+    if op == 'context':
+        local = scope.copy()
+        result = {}
+        for name, entry in args:
+            value = evaluate(entry, local, spend)
+            if name is None:
+                return value
+            result[name] = local[name] = value
+        return result
+    if op == 'row':
+        return {name: evaluate(cell, scope, spend) for name, cell in args}
     left = evaluate(args[0], scope, spend)
+    if op == 'typed':
+        return check_type(left, args[1])
     if op == 'path':
         return left.get(args[1]) if type(left) is dict else None
     if op == 'date':
