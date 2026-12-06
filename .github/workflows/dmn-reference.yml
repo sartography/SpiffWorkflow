@@ -39,7 +39,10 @@ jobs:
           sparse-checkout: |
             TestCases/compliance-level-2/0006-simpletable-P1
             TestCases/compliance-level-2/0109-ruleOrder-hitpolicy
+            TestCases/compliance-level-2/0110-outputOrder-hitpolicy
             TestCases/compliance-level-2/0112-ruleOrder-hitpolicy-singleinoutcol
+            TestCases/compliance-level-2/0113-outputOrder-hitpolicy-singleinoutcol
+            TestCases/compliance-level-2/0114-min-collect-hitpolicy
             TestCases/compliance-level-2/0115-sum-collect-hitpolicy
             TestCases/compliance-level-2/0116-count-collect-hitpolicy
             TestCases/compliance-level-2/0117-multi-any-hitpolicy

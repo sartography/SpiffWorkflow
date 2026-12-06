@@ -128,6 +128,9 @@ leaves the workflow data intact. A table with no ``hitPolicy`` uses ``UNIQUE``.
 value in an output column's list has the highest priority. For compound outputs,
 compare ranked columns from left to right. Include unranked fields in the result.
 For an exact tie, the engine returns the first tied row.
+``OUTPUT ORDER`` returns all matching rows in declared priority order. Equal ranks
+keep their original row order, including duplicates. Compound outputs use the same
+ranked columns as ``PRIORITY``. TCK 0110 tests this interoperability choice.
 ``ANY`` returns one result when every matching row has equal typed outputs.
 Ignore rule annotations for this comparison. On a conflict, the engine reports both rule IDs.
 
@@ -136,6 +139,9 @@ output columns. ``RULE ORDER`` returns all matching rows in table order. Plain `
 returns the same rows in any order. Both keep duplicate rows and the fields of each row together.
 A single-output ``COLLECT`` table can use ``SUM`` to add numeric outputs or ``COUNT``
 to count matching rows. For outputs 20, 10 and 20, the sum is 50 and the count is 3.
+``MIN`` and ``MAX`` select the smallest or largest output. For the same three outputs,
+the minimum is 10 and the maximum is 20. Values must have the same comparable FEEL
+type (number, string, date, or one kind of duration). A matched null yields null.
 
 When no rule matches, each policy returns the declared default. If any output column
 has no default, the result is ``None`` (JSON ``null``). Earlier standards-profile releases

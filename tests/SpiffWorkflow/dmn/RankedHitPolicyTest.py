@@ -31,6 +31,22 @@ class RankedHitPolicyTest(unittest.TestCase):
         self.assertEqual(bind(edited).evaluate({'rating': 4}).value, {'route': 'allow', 'level': 2, 'note': 'first'})
         self.assertEqual(bind(xml).evaluate({'rating': 0}), (None, ()))
 
+    def test_output_order_keeps_tied_rows_and_their_unranked_fields(self):
+        xml = offers('rank').replace(b'PRIORITY', b'OUTPUT ORDER')
+        for adapter in ADAPTERS:
+            with self.subTest(adapter=adapter[0].__name__):
+                workflow, codec, _ = ready(adapter, xml)
+                for run in (workflow, codec.deserialize_json(codec.serialize_json(workflow))):
+                    with patch.object(run.script_engine, 'evaluate', side_effect=AssertionError('Python called')):
+                        run.do_engine_steps()
+                    self.assertEqual([row['note'] for row in run.data['decision']['scores']],
+                                     ['third', 'fourth', 'second', 'first'])
+                    self.assertEqual(run.data['decision']['keep'], 7)
+        edited = xml.replace(b'"review", "allow"', b'"allow", "review"')
+        result = bind(edited).evaluate({'rating': 4})
+        self.assertEqual([row['note'] for row in result.value], ['first', 'third', 'fourth', 'second'])
+        self.assertEqual(result.rule_ids, ('allow', 'review', 'expedite', 'tied'))
+
     def test_priority_follows_column_definitions_when_cells_are_bound_by_identity(self):
         source = bind(offers('rank'))
         rows = tuple(row._replace(outputEntries=tuple(reversed(row.outputEntries))) for row in source.decision_table.rules)
@@ -44,6 +60,11 @@ class RankedHitPolicyTest(unittest.TestCase):
         self.assertEqual(bind(xml).evaluate({'rating': 4}), (9, ('low', 'high')))
         with self.assertRaisesRegex(ValueError, 'ranked output column'):
             bind(table('PRIORITY'))
+        with self.assertRaisesRegex(ValueError, 'ranked output column'):
+            bind(table('OUTPUT ORDER'))
+        ordered = bind(xml.replace(b'PRIORITY', b'OUTPUT ORDER'))
+        self.assertEqual(ordered.evaluate({'rating': 0}), (9, ()))
+        self.assertEqual(ordered.evaluate({'rating': 4}).value, [9, 2])
         with self.assertRaisesRegex(ValueError, 'output.*allowed values'):
             bind(xml.replace(b'>9, 2<', b'>9, 1<')).evaluate({'rating': 4})
         restricted = xml.replace(b'</inputExpression>', b'</inputExpression><inputValues><text>2, 3</text></inputValues>')
