@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="feesModel" name="Fee matrix" namespace="urn:spiff:pilot:fees">
+  <inputData id="unitsData" name="units"><variable id="unitsVar" name="units" typeRef="number"/></inputData>
+  <decision id="fees" name="Fees">
+    <informationRequirement id="needsUnits"><requiredInput href="#unitsData"/></informationRequirement>
+    <decisionTable id="feesTable" hitPolicy="FIRST">
+      <input id="quantity" label="Units"><inputExpression id="unitsExpr" typeRef="number"><text>units</text></inputExpression></input>
+      <output id="fee" name="fee" typeRef="number"><outputValues id="ranks"><text>30, 20, 10</text></outputValues></output>
+      <rule id="booking"><inputEntry id="oneUnit"><text>&gt;= 1</text></inputEntry><outputEntry id="bookingFee"><text>20</text></outputEntry></rule>
+      <rule id="service"><inputEntry id="threeUnits"><text>&gt;= 3</text></inputEntry><outputEntry id="serviceFee"><text>10</text></outputEntry></rule>
+      <rule id="extraBooking"><inputEntry id="twoUnits"><text>&gt;= 2</text></inputEntry><outputEntry id="extraFee"><text>20</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
