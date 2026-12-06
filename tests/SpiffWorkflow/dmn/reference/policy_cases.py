@@ -9,9 +9,10 @@ import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
-SUITES = ('0006-simpletable-P1', '0109-ruleOrder-hitpolicy', '0112-ruleOrder-hitpolicy-singleinoutcol',
-          '0115-sum-collect-hitpolicy', '0116-count-collect-hitpolicy', '0117-multi-any-hitpolicy',
-          '0118-multi-priority-hitpolicy', '0119-multi-collect-hitpolicy')
+SUITES = ('0006-simpletable-P1', '0109-ruleOrder-hitpolicy', '0110-outputOrder-hitpolicy',
+          '0112-ruleOrder-hitpolicy-singleinoutcol', '0113-outputOrder-hitpolicy-singleinoutcol',
+          '0114-min-collect-hitpolicy', '0115-sum-collect-hitpolicy', '0116-count-collect-hitpolicy',
+          '0117-multi-any-hitpolicy', '0118-multi-priority-hitpolicy', '0119-multi-collect-hitpolicy')
 XSI_TYPE = '{http://www.w3.org/2001/XMLSchema-instance}type'
 
 
@@ -81,6 +82,11 @@ def offer_models():
     ]}
     edited = xml.replace('"review", "allow"', '"allow", "review"')
     yield {'decision': 'rank', 'xml': edited, 'cases': [case('editing the rank changes the winner', 4, allow)]}
+    yield {'decision': 'rank', 'xml': xml.replace('PRIORITY', 'OUTPUT ORDER'), 'cases': [
+        case('OUTPUT ORDER keeps unranked fields on tied rows', 4,
+             [expedite, dict(expedite, note='fourth'), review, allow]),
+        case('OUTPUT ORDER with no matches', 0, None),
+    ]}
     yield {'decision': 'agree', 'xml': xml, 'cases': [
         case('different annotations give one result', 2, {'route': 'allow', 'detail': 1}),
         {'name': 'number and boolean outputs conflict', 'input': {'rating': 3}, 'error': 'same output'},
@@ -106,6 +112,17 @@ def fee_models():
          [case('COUNT counts both booking fees', 1, 3, kie_expected=2),
           case('COUNT with no matches', 0, None, kie_expected=0)]),
     ]
+    for operator, expected in (('MIN', 0.07), ('MAX', 0.14)):
+        source = xml.replace('aggregation="SUM"', f'aggregation="{operator}"')
+        variants.append(('fees', source, False,
+                         [case(f'{operator} selects a decimal fee', 0.007, expected),
+                          case(f'{operator} with no matches', 0, None)]))
+        source = source.replace('<output name="amount" typeRef="number"/>',
+                                '<output name="amount" typeRef="number"><defaultOutputEntry><text>7</text></defaultOutputEntry></output>')
+        for operand in ('20 * rate', '10 * rate'):
+            yield {'decision': 'fees', 'xml': source.replace(operand, 'null'), 'cases': [
+                case(f'{operator} with null in place of {operand}', 0.8, None, kie_error='Error invoking decision table')
+            ]}
     for decision, source, unordered, cases in variants:
         yield {'decision': decision, 'xml': source, 'unordered': unordered, 'cases': cases}
         for column, value in (('name="fee" typeRef="string"', '"none"'), ('name="amount" typeRef="number"', '7')):

@@ -4,6 +4,7 @@
 """Bounded FEEL evaluation for host-approved decisions."""
 
 from decimal import Decimal, localcontext
+from operator import itemgetter
 from time import monotonic
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -33,6 +34,24 @@ def _name(text):
     return isinstance(text, str) and feel.NAME.fullmatch(text) and text not in feel.CONSTANTS
 
 
+def _collect_extreme(values, aggregation, spend):
+    op = '<' if aggregation == 'MIN' else '>'
+    best = None
+    has_null = False
+    for value in values:
+        if value is None:
+            has_null = True
+            continue
+        if best is None:
+            best = value
+        better = feel.relation(op, value, best, spend)
+        if better is None:
+            raise ValueError(f"COLLECT {aggregation} requires comparable outputs of the same FEEL type")
+        if better:
+            best = value
+    return None if has_null else best
+
+
 class _Budget:
     def __init__(self, cancelled):
         self.cancelled = cancelled
@@ -54,8 +73,8 @@ class _Budget:
 class StandardsDecision:
     """A compiled decision and its trusted workflow destination. Create with bind_dmn()."""
 
-    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY', 'RULE ORDER')
-    collect_aggregations = ('SUM', 'COUNT')
+    hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY', 'RULE ORDER', 'OUTPUT ORDER')
+    collect_aggregations = ('SUM', 'COUNT', 'MIN', 'MAX')
     expression_language = 'FEEL'
 
     def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None, result_format='json'):
@@ -117,8 +136,8 @@ class StandardsDecision:
                     self.output_values[col.name] = tests
             if col.default_output_entry is not None:
                 defaults.append((col.name, col.typeRef, feel.expression(col.default_output_entry, scope)))
-        if table.hit_policy == 'PRIORITY' and not self.output_values:
-            raise ValueError("PRIORITY needs a ranked output column")
+        if table.hit_policy in ('PRIORITY', 'OUTPUT ORDER') and not self.output_values:
+            raise ValueError(f"{table.hit_policy} needs a ranked output column")
         self.defaults = defaults if len(defaults) == len(table.outputs) else None
 
         self.rows = []
@@ -237,15 +256,25 @@ class StandardsDecision:
 
         if not matched:
             result = keep(output_value(self.defaults)[0]) if self.defaults is not None else None
+        elif policy == 'OUTPUT ORDER':
+            ranked = []
+            for _, outputs in matched:
+                value, ranks = output_value(outputs)
+                ranked.append((ranks, keep(value)))
+            ranked.sort(key=itemgetter(0))
+            result = [value for _, value in ranked]
         elif policy in ('RULE ORDER', 'COLLECT'):
             values = (output_value(outputs)[0] for _, outputs in matched)
-            if self.decision_table.aggregation == 'SUM':
+            aggregation = self.decision_table.aggregation
+            if aggregation == 'SUM':
                 total = Decimal(0)
                 for value in values:
                     total = arithmetic('+', total, value)
                 result = keep(total)
-            elif self.decision_table.aggregation == 'COUNT':
+            elif aggregation == 'COUNT':
                 result = keep(Decimal(sum(1 for _ in values)))
+            elif aggregation in ('MIN', 'MAX'):
+                result = keep(_collect_extreme(values, aggregation, budget.spend))
             else:
                 result = [keep(value) for value in values]
         else:
