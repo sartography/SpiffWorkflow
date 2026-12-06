@@ -77,7 +77,7 @@ class BpmnDmnParser(BpmnParser):
         source, model = matches[0]
         return (source, key), model
 
-    def bind_dmn(self, decision_ref, output_path, *, cancelled=None):
+    def bind_dmn(self, decision_ref, output_path, *, cancelled=None, result_format='json'):
         """Compile a host-approved XML revision and bind it to a tuple of workflow keys.
 
         Call after adding the trusted DMN and before building the workflow spec.
@@ -85,7 +85,7 @@ class BpmnDmnParser(BpmnParser):
         """
         identity, model = self._resolve_decision(decision_ref)
         key = identity[1]
-        decision = model.bind(key, output_path, cancelled)
+        decision = model.bind(key, output_path, cancelled, result_format=result_format)
         self._bound_decisions[identity] = decision
         # A changed registry must never switch an approved reference back to Python.
         self._standards_refs.add(key)
@@ -98,7 +98,7 @@ class BpmnDmnParser(BpmnParser):
         identity, dmn_parser = self._resolve_decision(decision_ref, node, legacy=not standards)
         if identity in self._bound_decisions:
             decision = self._bound_decisions[identity]
-            if dmn_parser.source_digest != decision.decision_table.source_digest:
+            if dmn_parser.source_digest != decision.definition.source_digest:
                 raise ValueError(f"Decision {decision_ref!r} changed after host approval")
             return decision
         if standards:

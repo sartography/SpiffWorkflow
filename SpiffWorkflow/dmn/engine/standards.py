@@ -1,20 +1,27 @@
 # Copyright (C) 2026 Sartography
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""Bounded FEEL evaluation for host-approved decision tables."""
+"""Bounded FEEL evaluation for host-approved decisions."""
 
 from decimal import Decimal, localcontext
 from time import monotonic
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from . import feel
-from .feel_values import DECIMAL128, TYPES, arithmetic, check_type, duration, equal, feel_date, json_value, read_value
+from .feel_values import DECIMAL128, TYPES, Interval, arithmetic, check_type, duration, equal, feel_date, json_value, read_value
 
-
-_FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
-              ('20191111', '20211108', '20230324', '20240513')}
+if TYPE_CHECKING:
+    from ..specs.model import DmnSource
 
 _WORK_LIMIT = 262144
+
+
+class BoxedExpression(NamedTuple):
+    decision_id: str
+    model_namespace: str
+    source: 'DmnSource'
+    source_digest: str
+    expression: tuple
 
 
 class DecisionResult(NamedTuple):
@@ -45,15 +52,26 @@ class _Budget:
 
 
 class StandardsDecision:
-    """A compiled table and its trusted workflow destination. Create with bind_dmn()."""
+    """A compiled decision and its trusted workflow destination. Create with bind_dmn()."""
 
     hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY', 'RULE ORDER')
     collect_aggregations = ('SUM', 'COUNT')
     expression_language = 'FEEL'
 
-    def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None):
+    def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None, result_format='json'):
         if not isinstance(output_path, tuple) or not 1 <= len(output_path) <= 16 or not all(map(_name, output_path)):
             raise ValueError("The decision needs a tuple of simple workflow keys")
+        if result_format not in ('json', 'typed'):
+            raise ValueError(f'Unsupported DMN result format {result_format!r}')
+        self.definition = table
+        self.output_path = output_path
+        self.result_format = result_format
+        self.cancelled = cancelled
+        self.dependencies = tuple((dependencies or {}).items())
+        self.required_inputs = required_inputs or {}
+        if isinstance(table, BoxedExpression):
+            return
+        self.decision_table = table
         if table.hit_policy not in self.hit_policies or (table.aggregation is not None and
                 (table.hit_policy != 'COLLECT' or table.aggregation not in self.collect_aggregations)):
             policy = ' '.join(filter(None, (table.hit_policy, table.aggregation)))
@@ -64,15 +82,7 @@ class StandardsDecision:
         if not table.outputs or width > 32 or len(table.rules) > 1024 or width * len(table.rules) > 16384:
             raise ValueError("Decision table exceeds the supported dimensions")
 
-        def check_language(language):
-            if language not in (None, 'FEEL', 'feel') and language not in _FEEL_URIS:
-                raise ValueError(f"Unsupported decision expression language: {language!r}. Expected FEEL")
-
-        check_language(table.expression_language)
-        self.decision_table = table
-        self.output_path = output_path
-        self.cancelled = cancelled
-        self.dependencies = tuple((dependencies or {}).items())
+        feel.check_language(table.expression_language)
         # Older, standalone tables declare their inputs through simple input columns.
         self.required_inputs = (required_inputs if required_inputs is not None else
                                 {col.expression: col.typeRef for col in table.inputs if _name(col.expression)})
@@ -82,8 +92,8 @@ class StandardsDecision:
         self.inputs = {}
         self.input_values = []
         for col in table.inputs:
-            check_language(col.expression_language)
-            check_language(col.values_language)
+            feel.check_language(col.expression_language)
+            feel.check_language(col.values_language)
             if col.input_values is not None:
                 self.input_values.append((col.expression, feel.unary_tests(col.input_values, scope)))
             if col.expression in self.inputs and self.inputs[col.expression][1] != col.typeRef:
@@ -99,8 +109,8 @@ class StandardsDecision:
         self.output_values = {}
         defaults = []
         for col in table.outputs:
-            check_language(col.values_language)
-            check_language(col.default_language)
+            feel.check_language(col.values_language)
+            feel.check_language(col.default_language)
             if col.output_values is not None:
                 tests = feel.unary_tests(col.output_values, scope)
                 if tests:
@@ -115,7 +125,7 @@ class StandardsDecision:
         for row in table.rules:
             try:
                 for cell in (*row.inputEntries, *row.outputEntries):
-                    check_language(cell.expression_language)
+                    feel.check_language(cell.expression_language)
                 tests = [(cell.input.expression, feel.unary_tests(cell.text, scope)) for cell in row.inputEntries]
                 outputs = [(cell.output.name, cell.output.typeRef, feel.expression(cell.text, scope)) for cell in row.outputEntries]
             except ValueError as exc:
@@ -140,7 +150,7 @@ class StandardsDecision:
 
         with localcontext(DECIMAL128):
             result = visit(self)
-            value = json_value(result.value, budget.spend)
+            value = json_value(result.value, budget.spend, typed=self.result_format == 'typed')
             budget.check()
             return DecisionResult(value, result.rule_ids)
 
@@ -148,39 +158,49 @@ class StandardsDecision:
         budget.check()
         for name, kind in self.required_inputs.items():
             if name not in data:
-                raise ValueError(f'Decision {self.decision_table.decision_id!r}: missing required input {name!r}')
+                raise ValueError(f'Decision {self.definition.decision_id!r}: missing required input {name!r}')
             value = read_value(data[name], budget.spend)
             if type(value) is str and kind in ('date', 'days and time duration', 'years and months duration'):
                 value = feel_date(value) if kind == 'date' else duration(value)
                 if value is None:
                     raise ValueError(f'Invalid {kind} input {name!r}')
             scope[name] = check_type(value, kind) if kind in TYPES else value
-        columns = {text: check_type(feel.evaluate(node, scope, budget.spend), kind)
-                   for text, (node, kind) in self.inputs.items()}
-        for name, allowed in self.input_values:
-            if not feel.matches(columns[name], allowed, scope, budget.spend):
-                raise ValueError(f"Decision {self.decision_table.decision_id!r}: "
-                                 f"input {name!r} is outside its allowed values")
         size = 0
 
-        def charge(value):
+        def charge(value, depth=0):
             nonlocal size
             budget.spend()
+            if depth > 128:
+                raise ValueError('FEEL result exceeds the nesting limit')
             kind = type(value)
             if kind in (dict, list) and id(value) in sizes:
                 size += sizes[id(value)]
             elif kind is list:
                 size += len(value)
                 for item in value:
-                    charge(item)
+                    charge(item, depth + 1)
             elif kind is dict:
                 for key, item in value.items():
                     size += 1 + len(key)
-                    charge(item)
+                    charge(item, depth + 1)
+            elif kind is Interval:
+                charge(value.low, depth + 1)
+                charge(value.high, depth + 1)
             else:
                 size += len(value) if kind is str else 1
             if size > remaining:
                 raise ValueError("Decision result exceeds the size limit")
+
+        if isinstance(self.definition, BoxedExpression):
+            value = feel.evaluate(self.definition.expression, scope, budget.spend)
+            charge(value)
+            return DecisionResult(value, ()), size
+
+        columns = {text: check_type(feel.evaluate(node, scope, budget.spend), kind)
+                   for text, (node, kind) in self.inputs.items()}
+        for name, allowed in self.input_values:
+            if not feel.matches(columns[name], allowed, scope, budget.spend):
+                raise ValueError(f"Decision {self.definition.decision_id!r}: input {name!r} is outside its allowed values")
 
         def keep(value):
             nonlocal size
