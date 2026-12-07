@@ -1,7 +1,7 @@
 DMN compatibility in SpiffWorkflow and Ed
 =========================================
 
-On 7 December 2026 SpiffWorkflow passed **422 of 3,437** execution cases.
+On 7 December 2026 SpiffWorkflow passed **506 of 3,437** execution cases.
 Ed's installed decision-test worker passed **395 of 3,437**. Both ran the
 same original DMN TCK files. The scorecard measures the bounded FEEL profile.
 Full OMG DMN 1.6 conformance remains unverified for both products at all three levels.
@@ -16,14 +16,15 @@ calls. Neither row measures an Arena deployment.
 Builds and corpus
 -----------------
 
-* Native Python used the published `SpiffWorkflow 3.2.1a1796594839
-  <https://pypi.org/project/SpiffWorkflow/3.2.1a1796594839/>`_ wheel,
-  from `engine revision f040d7a <https://github.com/sartography/SpiffWorkflow/commit/f040d7ae8597c69051283b335fa36cf206169c10>`_.
+* Native Python used the published `SpiffWorkflow 3.2.1a1796650615
+  <https://pypi.org/project/SpiffWorkflow/3.2.1a1796650615/>`_ wheel,
+  from `engine revision 89e650b <https://github.com/sartography/SpiffWorkflow/commit/89e650bd09729cceb2a7fda0140440c768a30adb>`_.
 * Chromium loaded the Ed production artifact from revision
   ``9b5d783e2098298f1398cb39854c2c18aa248598``, deployment
   ``e1989225-382f-48ee-890d-88f1171fab7a``. Its worker SHA-256 is
   ``f94ea18dec710c89220b8ae3c6cc1b72fa17de2b4fc27a35376ffe6273da465a``.
-  It installed the same engine through
+  It installed `SpiffWorkflow 3.2.1a1796594839
+  <https://pypi.org/project/SpiffWorkflow/3.2.1a1796594839/>`_ through
   `spiff-arena-common 0.1.59 <https://pypi.org/project/spiff-arena-common/0.1.59/>`_.
   The browser measurements used a local copy of that artifact.
 * The `pinned TCK scoreboard <https://github.com/dmn-tck/tck/blob/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/docs/index.html>`_
@@ -46,9 +47,9 @@ Builds and corpus
      - 2
      - 0
    * - SpiffWorkflow, execute and compare expected outputs
-     - 422
-     - 979
-     - 2,015
+     - 506
+     - 809
+     - 2,101
      - 21
    * - Ed worker, read the root model and list decisions
      - 3,434
@@ -111,8 +112,13 @@ type with allowed values. Both products decline that input type on this
 decision. The original XML gives the expected employment-status sentence.
 `Case 001 and its expectation <https://github.com/dmn-tck/tck/blob/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-2/0003-input-data-string-allowed-values/0003-input-data-string-allowed-values-test-01.xml>`_.
 
-At Level 3, native execution passed 320 cases and Ed passed 293. The native
-run has an observed failure or explicit limit in **113** families, and two
+At Level 3, native execution passed 404 cases and Ed passed 293. All 422 cases
+that passed on the previous native build passed again. Of the 84 additional
+passes, 48 came from FEEL membership tests, 14 from equality tests and ten
+from boxed ``some`` and ``every`` expressions. The Ed results are from its
+earlier release.
+
+The native run has an observed failure or explicit limit in **111** families, and two
 further families with only unrun gaps. Ed execution has observed failures or
 limits in **109** families and eight further families with unrun gaps. Across
 both execution boundaries, 113 distinct families have an observed failure or
@@ -162,8 +168,8 @@ worker reads above.
      - Ed preserves neighboring boxed logic in its supported mixed models. The original conditional, filter and iterator models in 1150–1154 opened as source. Direct editing of their inner boxes remains a gap. Native and Ed both executed the 0086 local import.
      - Open 1150–1154 to inspect the boxes specified in §10.2.1. For other boxes use context in 0002, list in 1161, relation in 0014, and function in 0030. Run 0085 to check direct service results.
    * - B-FEEL (§11) and model interchange (§§13–14)
-     - The pinned executable models use FEEL. Published results here predate the proposed B-FEEL changes. Versioned XML read/save and typed case exchange were checked separately in Ed.
-     - Recheck paired FEEL/B-FEEL null, temporal and list cases on the published follow-up builds. `B-FEEL candidate <https://github.com/sartography/SpiffWorkflow/pull/509>`_. Keep exported XML, rendered diagrams and original case expectations for cross-tool exchange.
+     - The pinned models use FEEL. Separate tests on the published native wheel verified both dialects on fresh and restored workflows, including null handling, fixed-offset times, collection filters and work limits. The measured Ed build predates this engine release.
+     - Run the `paired dialect tests <https://github.com/sartography/SpiffWorkflow/blob/89e650bd09729cceb2a7fda0140440c768a30adb/tests/SpiffWorkflow/dmn/DialectTest.py>`_ on each release. Repeat the Ed worker checks after its package update. Keep exported XML, rendered diagrams and original case expectations for cross-tool exchange.
 
 See the `pinned TCK models and original expectations <https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases>`_
 for the numbered families. Section 2.1 makes Java, PMML and ONNX function
@@ -230,7 +236,7 @@ unpacked Ed distribution. Each run prints the product version or worker digest.
 
    $ git clone https://github.com/dmn-tck/tck.git tck
    $ git -C tck checkout ce9dbb4fd378cd5e07f38282dd32ad253b22d940
-   $ python -m pip install SpiffWorkflow==3.2.1a1796594839
+   $ python -m pip install SpiffWorkflow==3.2.1a1796650615
    $ python "$REF/tck_results.py" tck native.jsonl
    $ python "$REF/tck_results.py" tck ed-inputs.jsonl --ed-inputs
    $ node "$REF/ed_tck.cjs" ed-inputs.jsonl ed.jsonl "$ED_DIST"
