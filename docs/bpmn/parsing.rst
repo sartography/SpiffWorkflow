@@ -46,6 +46,25 @@ By default the parser does not validate, but if a validator is passed in, it wil
     from SpiffWorkflow.bpmn.parser import BpmnParser, BpmnValidator
     parser = BpmnParser(validator=BpmnValidator())
 
+Reading DMN source
+------------------
+
+Use ``add_dmn_file``, ``add_dmn_io`` with a binary stream, or ``add_dmn_str`` with the
+original bytes for external DMN. These methods check the declared model namespace against
+the bundled OMG schema for DMN 1.1 through 1.6 before registering any decision.
+The reader ignores schema-location hints. The host selects the schema, and the bundled
+schemas use local imports. A DTD, stylesheet, XInclude, external model import or
+cross-document decision reference stops the import. A valid schema does not establish
+support for all expressions or hit policies, or authorize execution.
+
+To validate source without registering or executing it, call
+``SpiffWorkflow.dmn.parser.xml.read_dmn_xml(source)``. Use ``add_dmn_xml`` only for a
+tree already parsed by trusted code. A tree cannot establish how its original bytes
+were read. A trusted host can supply local schemas through ``dmn_schemas``.
+
+The normative XML files are available with the
+`OMG DMN specifications <https://www.omg.org/spec/DMN/>`_.
+
 Spec Descriptions
 -----------------
 

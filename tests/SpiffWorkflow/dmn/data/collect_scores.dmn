@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="scoresModel" name="Scores" namespace="urn:spiff:test:scores">
+  <inputData id="ratingInput" name="rating"><variable name="rating" typeRef="number"/></inputData>
+  <decision id="scores" name="Scores">
+    <variable name="Scores"/>
+    <informationRequirement><requiredInput href="#ratingInput"/></informationRequirement>
+    <decisionTable id="scoresTable" hitPolicy="COLLECT">
+      <input id="input"><inputExpression typeRef="number"><text>rating</text></inputExpression></input>
+      <output id="score" name="score" typeRef="number"/>
+      <rule id="low">
+        <inputEntry><text>&gt;= 2</text></inputEntry>
+        <outputEntry><text>2</text></outputEntry>
+      </rule>
+      <rule id="high">
+        <inputEntry><text>&gt; 3</text></inputEntry>
+        <outputEntry><text>9</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

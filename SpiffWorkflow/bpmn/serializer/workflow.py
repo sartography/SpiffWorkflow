@@ -19,6 +19,7 @@
 
 import json, gzip
 
+from ...dmn.serializer.models import model_restore
 from .migration.version_migration import MIGRATIONS
 from .helpers import DefaultRegistry
 from .helpers.encoder import create_encoder
@@ -26,7 +27,7 @@ from .helpers.encoder import create_encoder
 from .config import DEFAULT_CONFIG
 
 # This is the default version set on the workflow, it can be overridden in init
-VERSION = "1.4"
+VERSION = "1.5"
 
 
 class BpmnWorkflowSerializer:
@@ -181,4 +182,5 @@ class BpmnWorkflowSerializer:
         Returns:
             a restored object
         """
-        return self.registry.restore(dct, **kwargs)
+        with model_restore():
+            return self.registry.restore(dct, **kwargs)

@@ -1,0 +1,93 @@
+{
+  "id": "decisionTable_1",
+  "name": "",
+  "hit_policy": "UNIQUE",
+  "inputs": [
+    {
+      "id": "input_1",
+      "label": "question",
+      "name": "",
+      "expression": "question",
+      "typeRef": "string"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "output_1",
+      "label": "Answer",
+      "name": "answer",
+      "typeRef": "string"
+    }
+  ],
+  "rules": [
+    {
+      "id": "DecisionRule_0q751jh",
+      "row_number": 1,
+      "description": "",
+      "input_entries": [
+        {
+          "id": "UnaryTests_0etz9ah",
+          "input_id": "input_1",
+          "description": "",
+          "lhs": [
+            "\"X\""
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_1glqaro",
+          "output_id": "output_1",
+          "description": "",
+          "text": "\"Y\""
+        }
+      ]
+    },
+    {
+      "id": "DecisionRule_0fkmbpp",
+      "row_number": 2,
+      "description": "",
+      "input_entries": [
+        {
+          "id": "UnaryTests_1u0ex1a",
+          "input_id": "input_1",
+          "description": "",
+          "lhs": [
+            "\"A\""
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_0twqhz2",
+          "output_id": "output_1",
+          "description": "",
+          "text": "\"B\""
+        }
+      ]
+    },
+    {
+      "id": "DecisionRule_1m4213a",
+      "row_number": 3,
+      "description": "",
+      "input_entries": [
+        {
+          "id": "UnaryTests_0z7qrm1",
+          "input_id": "input_1",
+          "description": "",
+          "lhs": [
+            null
+          ]
+        }
+      ],
+      "output_entries": [
+        {
+          "id": "LiteralExpression_085ofdi",
+          "output_id": "output_1",
+          "description": "",
+          "text": "\"Something is wrog\""
+        }
+      ]
+    }
+  ]
+}

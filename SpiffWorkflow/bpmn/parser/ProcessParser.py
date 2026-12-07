@@ -1,4 +1,4 @@
-# Copyright (C) 2012 Matthew Hampton
+# Copyright (C) 2012 Matthew Hampton, 2026 Sartography
 #
 # This file is part of SpiffWorkflow.
 #
@@ -124,10 +124,18 @@ class ProcessParser(NodeParser):
             if message_model_identifier is None:
                 med_id = message_event_definition.attrib.get("id")
                 raise ValidationException(
-                    f"Could not find messageRef from message event definition: {med_id}"
+                    f"Could not find messageRef from message event definition: {med_id}",
+                    node=message_event_definition.getparent(),
+                    file_name=self.filename,
                 )
             # Convert the id into a Message Name
             message_name = messages_by_id.get(message_model_identifier)
+            if message_name is None:
+                raise ValidationException(
+                    f"Expected a Message node with id {message_model_identifier!r}",
+                    node=message_event_definition.getparent(),
+                    file_name=self.filename,
+                )
             message_names.append(message_name.attrib.get('name'))
 
         return message_names
@@ -210,7 +218,11 @@ class ProcessParser(NodeParser):
         workflow spec.
         """
         if self.spec is None:
-            self._parse()
+            try:
+                self._parse()
+            except Exception:
+                self.spec = None
+                raise
         return self.spec
 
 class AdHocParser(ProcessParser):

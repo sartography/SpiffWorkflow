@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="pricing" name="Pricing" namespace="urn:spiff:pricing">
+  <inputData id="amounts" name="Amounts"><variable name="Amounts" typeRef="list"/></inputData>
+  <businessKnowledgeModel id="fee" name="Line fee">
+    <variable name="Line fee" typeRef="number"/>
+    <encapsulatedLogic>
+      <formalParameter name="amount" typeRef="number"/>
+      <formalParameter name="rate" typeRef="number"/>
+      <literalExpression typeRef="number"><text>amount * rate</text></literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="single" name="Single">
+    <variable name="Single" typeRef="number"/>
+    <knowledgeRequirement><requiredKnowledge href="#fee"/></knowledgeRequirement>
+    <invocation>
+      <literalExpression><text>Line fee</text></literalExpression>
+      <binding><parameter name="rate"/><literalExpression><text>2</text></literalExpression></binding>
+      <binding><parameter name="amount"/><literalExpression><text>4</text></literalExpression></binding>
+    </invocation>
+  </decision>
+  <decision id="batch" name="Batch">
+    <variable name="Batch" typeRef="list"/>
+    <informationRequirement><requiredInput href="#amounts"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#fee"/></knowledgeRequirement>
+    <for iteratorVariable="amount">
+      <in><filter>
+        <in><literalExpression><text>Amounts</text></literalExpression></in>
+        <match><literalExpression><text>item >= 0</text></literalExpression></match>
+      </filter></in>
+      <return><conditional>
+        <if><literalExpression><text>amount = 0</text></literalExpression></if>
+        <then><literalExpression><text>0</text></literalExpression></then>
+        <else><literalExpression><text>Line fee(amount, 3)</text></literalExpression></else>
+      </conditional></return>
+    </for>
+  </decision>
+  <decision id="quote" name="Quote">
+    <variable name="Quote" typeRef="context"/>
+    <informationRequirement><requiredDecision href="#single"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#batch"/></informationRequirement>
+    <context>
+      <contextEntry><variable name="one"/><literalExpression><text>Single</text></literalExpression></contextEntry>
+      <contextEntry><variable name="many"/><literalExpression><text>Batch</text></literalExpression></contextEntry>
+    </context>
+  </decision>
+</definitions>

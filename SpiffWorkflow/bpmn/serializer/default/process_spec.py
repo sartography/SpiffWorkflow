@@ -17,6 +17,7 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
 # 02110-1301  USA
 
+from ....dmn.serializer.models import restore_models
 from ..helpers.bpmn_converter import BpmnConverter
 from SpiffWorkflow.bpmn.specs.mixins.multiinstance_task import LoopTask
 
@@ -41,6 +42,20 @@ class BpmnProcessSpecConverter(BpmnConverter):
         for name, task_spec in spec.task_specs.items():
             task_dict = self.registry.convert(task_spec)
             dct['task_specs'][name] = task_dict
+            if 'dmn_model_ref' in task_dict:
+                engine = task_spec.dmnEngine
+                records = dct.setdefault('dmn_models', {})
+                graph = getattr(engine, 'model_graph', None)
+                if graph:
+                    for ns, model in graph.models.items():
+                        source = model.source
+                        record = {'xml': source.xml, 'filename': source.filename}
+                        if graph.aliases[ns]:
+                            record['imports'] = sorted(graph.aliases[ns])
+                        records[source.ref] = record
+                else:
+                    source = engine.definition.source
+                    records.setdefault(source.ref, {'xml': source.xml, 'filename': source.filename})
 
         return dct
 
@@ -66,13 +81,13 @@ class BpmnProcessSpecConverter(BpmnConverter):
         spec.correlation_keys = dct.pop('correlation_keys', {})
 
         loop_tasks = []
-        dct['task_specs'].pop('Root', None)
+        models = restore_models(dct.get('dmn_models', {}))
         for name, task_dict in dct['task_specs'].items():
-            # I hate this, but I need to pass in the workflow spec when I create the task.
-            # IMO storing the workflow spec on the task spec is a TERRIBLE idea, but that's
-            # how this thing works.
-            task_dict['wf_spec'] = spec
-            task_spec = self.registry.restore(task_dict)
+            if name == 'Root':
+                continue
+            task_dict = dict(task_dict, wf_spec=spec)
+            kwargs = {'dmn_models': models} if 'dmn_model_ref' in task_dict else {}
+            task_spec = self.registry.restore(task_dict, **kwargs)
             if name == 'Start':
                 spec.start = task_spec
             if isinstance(task_spec, LoopTask):

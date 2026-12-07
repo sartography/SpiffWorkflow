@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="desksModel" name="Review desks" namespace="urn:spiff:pilot:desks">
+  <decision id="desks" name="Review desks">
+    <decisionTable id="desksTable" hitPolicy="PRIORITY">
+      <input id="unitsColumn"><inputExpression id="unitsExpr" typeRef="number"><text>units</text></inputExpression></input>
+      <output id="rank" name="rank" typeRef="number"><outputValues id="ranks"><text>30, 20</text></outputValues></output>
+      <output id="desk" name="desk" typeRef="string"/>
+      <rule id="accounts"><inputEntry id="atAccounts"><text>&gt; 0</text></inputEntry>
+        <outputEntry id="accountsRank"><text>20</text></outputEntry><outputEntry id="accountsDesk"><text>"Accounts"</text></outputEntry></rule>
+      <rule id="quality"><inputEntry id="atQuality"><text>&gt; 0</text></inputEntry>
+        <outputEntry id="qualityRank"><text>20</text></outputEntry><outputEntry id="qualityDesk"><text>"Quality"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

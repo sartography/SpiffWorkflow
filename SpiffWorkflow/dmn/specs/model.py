@@ -1,4 +1,4 @@
-# Copyright (C) 2023 Sartography
+# Copyright (C) 2023, 2026 Sartography
 #
 # This file is part of SpiffWorkflow.
 #
@@ -17,8 +17,14 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
 # 02110-1301  USA
 
+from __future__ import annotations
+
 from collections import OrderedDict
+from functools import cached_property
+from hashlib import sha256
+from dataclasses import InitVar, dataclass, field
 from enum import Enum
+from typing import NamedTuple
 
 from ...util.deep_merge import DeepMerge
 
@@ -45,60 +51,55 @@ class Decision:
 
         self.decisionTables = []
 
-class DecisionTable:
-    def __init__(self, id, name, hit_policy):
-        self.id = id
-        self.name = name
-        self.hit_policy = hit_policy
 
-        self.inputs = []
-        self.outputs = []
-        self.rules = []
-
-
-class Input:
-    def __init__(self, id, label, name, expression, typeRef):
-        self.id = id
-        self.label = label
-        self.name = name
-        self.expression = expression
-        self.typeRef = typeRef
+class Input(NamedTuple):
+    id: str
+    label: str
+    name: str
+    expression: str | None
+    typeRef: str | None
+    input_values: str | None = None
+    expression_language: str | None = None
+    values_language: str | None = None
+    description: str = ''
 
 
-class InputEntry:
-    def __init__(self, id, input):
-        self.id = id
-        self.input = input
-
-        self.description = ''
-        self.lhs = []
-
-
-class Output:
-    def __init__(self, id, label, name, typeRef):
-        self.id = id
-        self.label = label
-        self.name = name
-        self.typeRef = typeRef
+class Output(NamedTuple):
+    id: str
+    label: str
+    name: str
+    typeRef: str
+    output_values: str | None = None
+    default_output_entry: str | None = None
+    values_language: str | None = None
+    default_language: str | None = None
+    description: str = ''
 
 
-class OutputEntry:
-    def __init__(self, id, output):
-        self.id = id
-        self.output = output
+class InputEntry(NamedTuple):
+    id: str
+    input: Input
+    description: str = ''
+    lhs: tuple[str | None, ...] = ()
+    text: str | None = None
+    expression_language: str | None = None
 
-        self.description = ''
-        self.text = ''
+
+class OutputEntry(NamedTuple):
+    id: str
+    output: Output
+    description: str = ''
+    text: str | None = ''
+    expression_language: str | None = None
 
 
-class Rule:
-    def __init__(self, id):
-        self.id = id
-        self.row_number = 0
-        self.description = ''
-        self.inputEntries = []
-        self.outputEntries = []
-
+class Rule(NamedTuple):
+    id: str
+    row_number: int = 0
+    description: str = ''
+    inputEntries: tuple[InputEntry, ...] = ()
+    outputEntries: tuple[OutputEntry, ...] = ()
+    annotations: tuple[str | None, ...] = ()
 
     def output_as_dict(self, task):
         script_engine = task.workflow.script_engine
@@ -126,3 +127,77 @@ class Rule:
             else:
                 out[key] = outvalue
         return out
+
+
+@dataclass(frozen=True)
+class DmnSource:
+    xml: str
+    filename: str | None = None
+
+    @cached_property
+    def ref(self):
+        # The logical filename can qualify a reference within this document.
+        return sha256(((self.filename or '') + '\0' + self.xml).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class DecisionTable:
+    """The ordered definition used by both XML imports and restored workflows.
+
+    Values and defaults retain their source expression text. The digest identifies
+    the UTF-8 serialization of the imported XML root. A legacy snapshot has no digest.
+    """
+    id: str
+    name: str
+    hit_policy: str
+    inputs: tuple[Input, ...] = ()
+    outputs: tuple[Output, ...] = ()
+    rules: tuple[Rule, ...] = ()
+    decision_id: str | None = None
+    decision_name: str | None = None
+    model_namespace: str | None = None
+    source_digest: str | None = None
+    expression_language: str | None = None
+    aggregation: str | None = None
+    description: str = ''
+    annotations: tuple[str | None, ...] = ()
+    source: DmnSource | None = field(default=None, compare=False, repr=False)
+    legacy_snapshot: InitVar[bool] = False
+
+    def __post_init__(self, legacy_snapshot):
+        seen = set()
+
+        def check_id(value, location):
+            if not isinstance(value, str) or not value or value in seen:
+                raise ValueError(f"{location}: missing or duplicate ID {value!r}")
+            seen.add(value)
+
+        location = f"Decision {self.decision_id or self.id!r}"
+        check_id(self.id, location)
+        for column in (*self.inputs, *self.outputs):
+            check_id(column.id, location)
+        input_columns = frozenset(self.inputs)
+        output_columns = frozenset(self.outputs)
+        for rule in self.rules:
+            row = f"{location}, row {rule.id!r}"
+            check_id(rule.id, row)
+            for entries, columns, attr in ((rule.inputEntries, input_columns, 'input'),
+                                           (rule.outputEntries, output_columns, 'output')):
+                used = set()
+                for cell in entries:
+                    column = getattr(cell, attr)
+                    check_id(cell.id, row)
+                    if column in used:
+                        raise ValueError(f"{row}: repeated {attr} column {column.id!r}")
+                    used.add(column)
+                if used != columns:
+                    unknown = used - columns
+                    if unknown:
+                        ids = sorted(col.id for col in unknown)
+                        raise ValueError(f"{row}: undefined {attr} columns {ids!r}")
+                    # Old snapshots can legitimately contain fewer cells than columns.
+                    if not legacy_snapshot:
+                        missing = sorted(col.id for col in columns - used)
+                        raise ValueError(f"{row}: missing {attr} columns {missing!r}")
+            if len(rule.annotations) > len(self.annotations):
+                raise ValueError(f"{row}: more annotation entries than annotation columns")

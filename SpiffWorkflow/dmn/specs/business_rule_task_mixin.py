@@ -21,6 +21,17 @@ from SpiffWorkflow.exceptions import SpiffWorkflowException
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 from SpiffWorkflow.specs.base import TaskSpec
 from SpiffWorkflow.util.deep_merge import DeepMerge
+from ..engine.standards import StandardsDecision
+
+
+def _replace_output(data, path, value):
+    """Copy the destination's ancestors so a failure cannot change the original."""
+    if type(data) is not dict:
+        raise ValueError("The decision output path crosses a non-context value")
+    key, *rest = path
+    result = data.copy()
+    result[key] = _replace_output(data.get(key, {}), rest, value) if rest else value
+    return result
 
 
 class BusinessRuleTaskMixin(TaskSpec):
@@ -33,7 +44,11 @@ class BusinessRuleTaskMixin(TaskSpec):
 
     def _run_hook(self, my_task):
         try:
-            my_task.data = DeepMerge.merge(my_task.data, self.dmnEngine.result(my_task))
+            if isinstance(self.dmnEngine, StandardsDecision):
+                result = self.dmnEngine.evaluate(my_task.data)
+                my_task.data = _replace_output(my_task.data, self.dmnEngine.output_path, result.value)
+            else:
+                my_task.data = DeepMerge.merge(my_task.data, self.dmnEngine.result(my_task))
             super()._run_hook(my_task)
         except SpiffWorkflowException as we:
             we.add_note(f"Business Rule Task '{my_task.task_spec.bpmn_name}'.")

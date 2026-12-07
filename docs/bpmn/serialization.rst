@@ -90,6 +90,188 @@ appropriate methods based on the :code:`typename`, and stores *these* conversion
     The price is a slightly less customizable serialized format; the benefit is that these partial functions can
     replace humongous :code:`if/else` blocks that test for specific classes and attributes.
 
+Saved DMN models
+================
+
+Spiff and Camunda Business Rule Tasks use the DMN XML saved with the process definition.
+Each process or subprocess specification stores each source document once in ``dmn_models``.
+The task stores a ``dmn_model_ref``, the decision namespace and ID, its execution profile,
+and its output path. A legacy task merges its named outputs and has a null output path.
+
+New imports validate DMN XML against the local schema. A restore checks the saved XML
+for DTDs and external resources and skips schema validation. This lets a workflow resume
+with a model that its original host accepted. A missing model, unknown decision or
+invalid profile stops the restore. An old, unversioned
+``decision_table`` keeps its recorded definition and legacy behavior when saved again.
+The experimental table format with ``format_version: 1`` is unsupported.
+Install compatible readers before writing new definitions. Rollback requires a reader
+for each format still in use.
+
+Bind a reviewed decision to a workflow output
+---------------------------------------------
+
+At the start of a new run, the host checks the approved revision, task and output path.
+Add the approved XML to the parser and bind the decision before calling ``get_spec()``.
+For example, this binding writes the result under ``decision.scores``::
+
+    decision = parser.bind_dmn("scores", ("decision", "scores"))
+
+A paused workflow uses the saved definition even if the model or its approval changes.
+The same serializer can restore the workflow in a new runtime without project files or
+reviewer settings. Its standards decision uses FEEL. Trust saved executable definitions
+as you trust saved Script Tasks.
+
+In the standards profile, ``FIRST`` returns the first matching row in table order.
+``UNIQUE`` permits one match. If two rows match, the engine reports both rule IDs and
+leaves the workflow data intact. A table with no ``hitPolicy`` uses ``UNIQUE``.
+``PRIORITY`` returns the match with the highest declared output priority. The first
+value in an output column's list has the highest priority. For compound outputs,
+compare ranked columns from left to right. Include unranked fields in the result.
+For an exact tie, the engine returns the first tied row.
+``OUTPUT ORDER`` returns all matching rows in declared priority order. Equal ranks
+keep their original row order, including duplicates. Compound outputs use the same
+ranked columns as ``PRIORITY``. TCK 0110 tests this interoperability choice.
+``ANY`` returns one result when every matching row has equal typed outputs.
+Ignore rule annotations for this comparison. On a conflict, the engine reports both rule IDs.
+
+These four policies return a single value for one output column or a dictionary for named
+output columns. ``RULE ORDER`` returns all matching rows in table order. Plain ``COLLECT``
+returns the same rows in any order. Both keep duplicate rows and the fields of each row together.
+A single-output ``COLLECT`` table can use ``SUM`` to add numeric outputs or ``COUNT``
+to count matching rows. For outputs 20, 10 and 20, the sum is 50 and the count is 3.
+``MIN`` and ``MAX`` select the smallest or largest output. For the same three outputs,
+the minimum is 10 and the maximum is 20. Values must have the same comparable FEEL
+type (number, string, date, or one kind of duration). A matched null yields null.
+
+When no rule matches, each policy returns the declared default. If any output column
+has no default, the result is ``None`` (JSON ``null``). Earlier standards-profile releases
+returned an empty list for plain ``COLLECT`` in this case.
+The task replaces the complete destination in one write. Core callers can use
+``decision.evaluate(inputs)`` to obtain the value and matching rule IDs without writing
+to a workflow. A host can call ``check_support()`` on a legacy engine before a new run
+to reject an unsupported policy or expression language. Legacy ``UNIQUE`` uses the first match.
+
+A DMN file can contain several decisions. Bind the ID of the decision the task calls.
+If loaded files share an ID, use ``namespace#id`` in the binding and the task reference.
+Use ``filename#id`` if the files also share a namespace. Pass the same filename when
+you add a revised file. Call ``bind_dmn()`` again before starting new workflows.
+
+An information requirement can refer to a decision or input in the approved file.
+Each decision sees the results of its direct dependencies under their variable names.
+A shared decision runs once per call. A collected value remains a list, even when it
+contains one item. Only the root decision writes to the workflow. To inspect a model's
+decisions, input data, business knowledge models or knowledge sources, call
+``parser.get_dmn_model(reference)``. The ``decisions``, ``input_data``,
+``business_knowledge`` and ``knowledge_sources`` maps contain the XML elements by ID.
+
+A named decision service accepts its declared input data and input decisions. A supplied
+input decision replaces that decision's own logic. Only public output decisions appear
+in the result. For example, this binds the service to a Business Rule Task and also
+shows how a core caller can invoke it directly::
+
+    for filename, xml in model_files.items():
+        parser.add_dmn_str(xml, filename, import_namespaces=catalog)
+    parser.bind_dmn_service("urn:example:pricing#quoteService", ("quote",), catalog=catalog)
+    outputs = parser.invoke_dmn_service("Quote service", {"Units": 3}, catalog=catalog)
+
+The reviewer supplies a catalog keyed by model namespace. Each entry contains a
+logical ``file`` name from ``model_files``, a nonempty ``version`` label and the
+``approvedSha256`` of the exact UTF-8 source. Include every transitive imported
+namespace. The root can also be listed. Declared aliases qualify imported decisions
+and functions in FEEL. A service returns typed values by public output name, such
+as ``{"Total": {"type": "number", "value": "0.31"}}``. The task snapshot stores
+the original documents, versions, import links and graph digest. A cold restore
+uses those documents after the files and catalog have been removed.
+
+The standards profile accepts declared input and decision names, dotted context paths,
+lists, ranges, comparisons, decimal arithmetic, and the three-valued operators
+``and``, ``or`` and ``not()``. For example, ``customer.tier in ["gold", "silver"]``
+checks membership. The rule test ``[10..20)`` includes 10 and excludes 20.
+A missing context key yields ``null``. A missing required input stops the decision.
+
+Use ``date("2026-12-28") + duration("P7D")`` for a calendar cutoff.
+Use ``date and time("2024-02-29T18:00:00+05:30")`` for a timestamp and
+``time("18:00:00+05:30")`` for a time of day. The pilot accepts local clock
+values, UTC and numeric offsets up to 14 hours, with up to six fractional
+digits. Results retain the offset as ISO text. A typed result also identifies
+``time`` or ``date and time``. Dates have no time zone. Durations are either
+years and months or days and time. The latter supports microseconds.
+
+Calendar functions include ``day of week``, ``day of year``, ``month of year``
+and ISO ``week of year``. For example, ``day of year(date(2024, 2, 29))``
+returns 60. Use ``date and time(date("2024-02-29"), time("18:00:00"), "+05:30")``
+to set the offset on a local clock. Regional time zone identifiers are outside
+this fixed-offset subset.
+
+The standards binding uses FEEL by default. To select the DMN 1.6 B-FEEL
+pilot, set ``expressionLanguage="https://www.omg.org/spec/DMN/20240513/B-FEEL/"``
+on ``definitions`` or a supported literal expression or unary test. A local
+declaration overrides the model default. A called function uses its defining
+dialect. The saved model and its imported documents retain their declarations.
+
+For example, ``not(null)`` returns null in FEEL and false in B-FEEL.
+``sum([1, null, 3])`` returns null in FEEL and 4 in B-FEEL. An invalid
+``time()`` conversion returns null in FEEL and midnight UTC in B-FEEL. A
+missing context property remains null in both. Both dialects enforce the
+same input types, JSON precision checks, work limits and deadline.
+
+Calculations use 34-digit decimal arithmetic. For example, ``0.10 * 3 * 0.90``
+produces the JSON number ``0.27``. A result must retain its decimal value when
+written as a JSON number. Integers must be in the safe range from ``-(2**53 - 1)``
+to ``2**53 - 1``. A conversion error leaves the workflow destination intact.
+Intermediate decision values retain their FEEL types until the root decision finishes.
+
+A standards decision can also use a literal expression, a boxed context, a list or
+a relation. A named context entry can use earlier entries. An unnamed final entry
+supplies the result. Otherwise the result contains the named entries. A relation
+returns its rows in order, with column names as keys. The four forms can nest and
+use inputs and required decisions from the same model.
+The bounded evaluator accepts the built-in scalar types, lists and contexts.
+A cataloged model can declare or import a named context type with up to 32 built-in,
+noncollection fields. A boxed context can include a decision table using its local entries. A boxed expression
+can have up to 2,048 XML nodes and 32 levels of nesting below its root.
+
+Two decisions can call the same business knowledge model. Give each decision a
+``knowledgeRequirement`` that points to that model. Its FEEL function uses its
+formal parameters and its own required knowledge models. A boxed invocation
+binds arguments by name. A literal such as ``Line fee(amount, 3)`` binds them in
+order. A local ``function(x) x + base`` keeps the value of ``base`` from the
+scope where it was defined. A call with a missing or extra argument stops the
+decision before it writes the result.
+
+A boxed conditional evaluates the branch selected by its boolean condition.
+A boxed filter evaluates a boolean match for each item. A boxed ``for``
+expression binds its iterator variable and returns one result per item, in
+order. An empty collection returns an empty list. A single value is treated as
+a collection of one item. In the ``reusable_fee.dmn`` test model, the same
+function returns 8 for the single fee and prices each nonnegative amount in
+the batch. For input ``[4, -2, 0, 4, 3]``, the batch returns ``[12, 0, 12, 9]``.
+
+A filter can use a quantified condition such as ``some n in slots satisfies
+n > 0``. Boxed ``some`` and ``every`` bind their variable to each item for
+the ``satisfies`` condition. On an empty collection, ``some`` returns false
+and ``every`` returns true. The predicate, temporal conversions and collection
+iterations all use the enclosing decision's work budget.
+
+To keep FEEL types across a JSON boundary, select the result format on the binding::
+
+    decision = parser.bind_dmn("quote", ("review", "quote"), result_format="typed")
+
+Each value then has a ``type`` and a ``value``. For example, the decimal 0.27
+becomes ``{"type": "number", "value": "0.27"}``. A date has type ``date`` and
+an ISO date string. A context contains a map of typed entries. A list contains
+typed items in source order. Plain JSON remains the default. A saved workflow
+keeps the selected format on restore.
+
+Expressions and input strings have a 256-character limit. An expression can have
+up to 128 tokens. Each table can have up to 1,024 rules, 32 columns and 16,384 rule
+cells. A graph can contain up to 128 decisions and business knowledge models in
+total. A function call can nest up to 16 levels. Calls and collection items
+share the caller's work budget. The whole graph shares a one-second
+deadline, a 262,144-unit work limit and a 65,536-unit result limit. Expressions,
+input and output data all count toward the work limit. Pass a host callback as
+``cancelled=`` to stop evaluation before it writes a result.
+
 Optimizing Serializations
 =========================
 

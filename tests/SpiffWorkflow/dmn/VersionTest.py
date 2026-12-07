@@ -1,7 +1,9 @@
 import unittest
 import os
+from glob import glob
 
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
+from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 
 data_dir = os.path.join(os.path.dirname(__file__), 'data', 'dmn_version_test')
 
@@ -41,5 +43,9 @@ class DmnVersionTest(unittest.TestCase):
 
     def _assert_parse_all_fail(self, dir_path):
         dirname = os.path.join(data_dir, dir_path)
-        with self.assertRaises(IndexError):
-            self.parser.add_dmn_files_by_glob(f'{dirname}/*.dmn')
+        for filename in glob(f'{dirname}/*.dmn'):
+            parser = BpmnDmnParser()
+            with self.subTest(file=filename), self.assertRaisesRegex(
+                    ValidationException, 'No decisions found|Multiple decisions|external resource'):
+                parser.add_dmn_file(filename)
+                next(iter(parser.dmn_parsers.values())).parse()

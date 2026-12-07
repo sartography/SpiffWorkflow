@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="invoiceModel" name="Invoice approval" namespace="urn:spiff:pilot:invoice">
+  <inputData id="amountData" name="amount"><variable id="amountVariable" name="amount" typeRef="number"/></inputData>
+  <inputData id="bankChangedData" name="bankChanged"><variable id="bankChangedVariable" name="bankChanged" typeRef="boolean"/></inputData>
+  <decision id="invoice" name="Invoice approval">
+    <informationRequirement id="needsamount"><requiredInput href="#amountData"/></informationRequirement>
+    <informationRequirement id="needsbankChanged"><requiredInput href="#bankChangedData"/></informationRequirement>
+    <decisionTable id="invoiceTable" hitPolicy="PRIORITY">
+      <input id="amountColumn" label="Invoice amount"><inputExpression id="amountExpression" typeRef="number"><text>amount</text></inputExpression></input>
+      <input id="bankChangedColumn" label="Supplier bank details changed"><inputExpression id="bankChangedExpression" typeRef="boolean"><text>bankChanged</text></inputExpression></input>
+      <output id="dispositionColumn" name="disposition" label="Disposition" typeRef="string">
+        <outputValues id="dispositionRanks"><text>"review", "approve"</text></outputValues>
+        <defaultOutputEntry id="defaultValue"><text>"review"</text></defaultOutputEntry>
+      </output>
+      <rule id="smallInvoice">
+        <inputEntry id="approvalThreshold"><text>&lt; 500</text></inputEntry>
+        <inputEntry id="smallInvoice_bankChanged"><text>-</text></inputEntry>
+        <outputEntry id="smallInvoiceResult"><text>"approve"</text></outputEntry>
+      </rule>
+      <rule id="checkBankDetails">
+        <inputEntry id="checkBankDetails_amount"><text>-</text></inputEntry>
+        <inputEntry id="checkBankDetails_bankChanged"><text>true</text></inputEntry>
+        <outputEntry id="checkBankDetailsResult"><text>"review"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

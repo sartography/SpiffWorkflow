@@ -36,8 +36,8 @@ class SpiffBpmnTaskConverter(TaskSpecConverter):
 class BusinessRuleTaskConverter(BaseBusinessRuleTaskConverter, SpiffBpmnTaskConverter):
 
     def to_dict(self, spec):
-        dct = BaseBusinessRuleTaskConverter.to_dict(self, spec)
-        dct.update(SpiffBpmnTaskConverter.to_dict(self, spec))
+        dct = super().to_dict(spec)
+        dct.update(prescript=spec.prescript, postscript=spec.postscript)
         return dct
 
 

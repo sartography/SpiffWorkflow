@@ -1,0 +1,83 @@
+name: DMN reference check
+on:
+  pull_request:
+    paths:
+      - 'SpiffWorkflow/dmn/**'
+      - 'tests/SpiffWorkflow/dmn/**'
+      - '.github/workflows/dmn-reference.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/SpiffWorkflow/dmn/reference
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: tests/SpiffWorkflow/dmn/reference/pom.xml
+      - run: mvn --batch-mode org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=target/classpath
+      - run: java -cp "$(cat target/classpath)" CollectReference.java ../data/collect_scores.dmn ../data/decision_graph.dmn
+      - name: Check the bounded FEEL cases with Apache KIE
+        run: |
+          python3 feel_cases.py > target/feel-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/feel-cases.json
+      - name: Get the pinned DMN test cases
+        uses: actions/checkout@v4
+        with:
+          repository: dmn-tck/tck
+          ref: ce9dbb4fd378cd5e07f38282dd32ad253b22d940
+          path: dmn-tck
+          persist-credentials: false
+          sparse-checkout: |
+            TestCases/compliance-level-2/0006-simpletable-P1
+            TestCases/compliance-level-2/0100-feel-constants
+            TestCases/compliance-level-2/0109-ruleOrder-hitpolicy
+            TestCases/compliance-level-2/0110-outputOrder-hitpolicy
+            TestCases/compliance-level-2/0112-ruleOrder-hitpolicy-singleinoutcol
+            TestCases/compliance-level-2/0113-outputOrder-hitpolicy-singleinoutcol
+            TestCases/compliance-level-2/0114-min-collect-hitpolicy
+            TestCases/compliance-level-2/0115-sum-collect-hitpolicy
+            TestCases/compliance-level-2/0116-count-collect-hitpolicy
+            TestCases/compliance-level-2/0117-multi-any-hitpolicy
+            TestCases/compliance-level-2/0118-multi-priority-hitpolicy
+            TestCases/compliance-level-2/0119-multi-collect-hitpolicy
+            TestCases/compliance-level-3/0085-decision-services
+            TestCases/compliance-level-3/0086-import
+            TestCases/compliance-level-3/1146-feel-context-put-function
+            TestCases/compliance-level-3/1150-boxed-conditional
+            TestCases/compliance-level-3/1151-boxed-filter
+            TestCases/compliance-level-3/1152-boxed-for
+            TestCases/compliance-level-3/1153-boxed-some
+            TestCases/compliance-level-3/1154-boxed-every
+      - name: Check hit policies with Apache KIE and SpiffWorkflow
+        env:
+          TCK_DIR: ${{ github.workspace }}/dmn-tck/TestCases/compliance-level-2
+        run: |
+          python3 policy_cases.py "$TCK_DIR" > target/policy-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/policy-cases.json
+          python3 -m venv "$RUNNER_TEMP/dmn-engine"
+          "$RUNNER_TEMP/dmn-engine/bin/pip" install "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/dmn-engine/bin/python" policy_cases.py "$TCK_DIR" --check
+      - name: Check named decision services and imports with Apache KIE and SpiffWorkflow
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases
+        run: |
+          python3 -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" > target/service-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/service-cases.json
+          "$RUNNER_TEMP/dmn-engine/bin/python" -m tests.SpiffWorkflow.dmn.reference.service_cases "$TCK_TESTS" --check
+      - name: Check boxed decisions with Apache KIE and SpiffWorkflow
+        env:
+          TCK_TESTS: ${{ github.workspace }}/dmn-tck/TestCases
+        run: |
+          python3 boxed_cases.py "$TCK_TESTS" > target/boxed-cases.json
+          java -cp "$(cat target/classpath)" BoundedFeelReference.java < target/boxed-cases.json
+          "$RUNNER_TEMP/dmn-engine/bin/python" boxed_cases.py "$TCK_TESTS" --check

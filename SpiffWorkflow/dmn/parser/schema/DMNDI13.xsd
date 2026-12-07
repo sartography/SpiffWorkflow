@@ -9,7 +9,7 @@
 	<xsd:import namespace="http://www.omg.org/spec/DMN/20180521/DC/"
 	            schemaLocation="DC.xsd"/>
 	<xsd:import namespace="http://www.omg.org/spec/DMN/20180521/DI/"
-	            schemaLocation="DMNDI12.xsd"/>
+	            schemaLocation="DI.xsd"/>
 
 	<xsd:element name="DMNDI" type="dmndi:DMNDI"/>
 	<xsd:element name="DMNDiagram" type="dmndi:DMNDiagram"/>
