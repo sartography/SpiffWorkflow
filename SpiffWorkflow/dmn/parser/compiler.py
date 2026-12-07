@@ -49,7 +49,8 @@ class DecisionCompiler:
             definition = model._parse_table(Decision(key, key), element)
             return StandardsDecision(definition, self.output_path, required_inputs={}, scope_names=names)
 
-        return compile_box(logic, variable, scope, resolve, table)
+        return compile_box(logic, variable, scope, resolve, table,
+                           bfeel=feel.check_language(model.node.get('expressionLanguage')))
 
     def service(self):
         model, key = self.root, self.key
@@ -85,7 +86,8 @@ class DecisionCompiler:
             raise ValueError(f'Service {key!r} needs a public output decision')
         dependencies = {name: self.compile(*identity) for name, identity in outputs.items()}
         expression = ('row', *((name, ('typed', ('name', name), kind)) for name, kind in output_types.items()))
-        definition = BoxedExpression(key, model.namespace, model.source, model._source_digest, expression)
+        definition = BoxedExpression(key, model.namespace, model.source, model._source_digest, expression,
+                                     model.node.get('expressionLanguage'))
         return DecisionService(definition, self.output_path, self.cancelled, dependencies=dependencies,
                                required_inputs=inputs, result_format=self.result_format, output_types=output_types)
 
@@ -110,7 +112,6 @@ class DecisionCompiler:
                 raise ValueError(f'DMN element {key!r}: ambiguous function name {name!r}')
             functions[name] = self.compile(target, ident)
         if key in model.business_knowledge:
-            feel.check_language(model.node.get('expressionLanguage'))
             logic = node.find('dmn:encapsulatedLogic', model.nsmap)
             if logic is None:
                 raise ValueError(f'Business knowledge model {key!r} has no function definition')
@@ -152,7 +153,6 @@ class DecisionCompiler:
             required = inputs if self.explicit_inputs or inputs else None
         else:
             try:
-                feel.check_language(model.node.get('expressionLanguage'))
                 for kind in inputs.values():
                     if kind and kind != 'Any' and not isinstance(kind, RecordType) and kind not in TYPES:
                         raise ValueError(f'Unsupported boxed input type {kind!r}')
@@ -160,7 +160,8 @@ class DecisionCompiler:
                 expression = self.box(model, key, logic, node.find('dmn:variable', model.nsmap), scope)
             except ValueError as exc:
                 raise ValueError(f'Decision {key!r}: {exc}') from exc
-            definition = BoxedExpression(key, model.namespace, model.source, model._source_digest, expression)
+            definition = BoxedExpression(key, model.namespace, model.source, model._source_digest, expression,
+                                         model.node.get('expressionLanguage'))
             required = inputs
         return StandardsDecision(definition, self.output_path, self.cancelled, dependencies=dependencies,
                                  required_inputs=required, functions=functions, result_format=self.result_format,

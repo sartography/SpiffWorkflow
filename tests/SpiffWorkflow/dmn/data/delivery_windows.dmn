@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="dialects" name="Delivery windows" namespace="urn:spiff:test:delivery-windows">
+  <inputData id="rows" name="Rows"><variable name="Rows" typeRef="list"/></inputData>
+  <inputData id="cutoff" name="Cutoff"><variable name="Cutoff" typeRef="date and time"/></inputData>
+  <decision id="window" name="Window">
+    <informationRequirement><requiredInput href="#rows"/></informationRequirement>
+    <informationRequirement><requiredInput href="#cutoff"/></informationRequirement>
+    <context>
+      <contextEntry><variable name="compatible"/><literalExpression><text>"1" = 1</text></literalExpression></contextEntry>
+      <contextEntry><variable name="total"/><literalExpression><text>sum([1, null, 3])</text></literalExpression></contextEntry>
+      <contextEntry><variable name="missing"/><literalExpression><text>null</text></literalExpression></contextEntry>
+      <contextEntry><variable name="fallback"/><literalExpression><text>time("invalid")</text></literalExpression></contextEntry>
+      <contextEntry><variable name="cutoff"/><literalExpression><text>Cutoff</text></literalExpression></contextEntry>
+      <contextEntry><variable name="local time"/><literalExpression><text>time(Cutoff)</text></literalExpression></contextEntry>
+      <contextEntry><variable name="day"/><literalExpression><text>day of year(Cutoff)</text></literalExpression></contextEntry>
+      <contextEntry><variable name="precision"/><literalExpression><text>9007199254740991 + 2</text></literalExpression></contextEntry>
+      <contextEntry><variable name="eligible"/><filter>
+        <in><literalExpression><text>Rows</text></literalExpression></in>
+        <match><literalExpression><text>date and time(stamp) >= Cutoff and some n in slots satisfies n > 0</text></literalExpression></match>
+      </filter></contextEntry>
+      <contextEntry><variable name="all confirmed"/><every iteratorVariable="row">
+        <in><literalExpression><text>Rows</text></literalExpression></in>
+        <satisfies><literalExpression><text>row.confirmed</text></literalExpression></satisfies>
+      </every></contextEntry>
+      <contextEntry><variable name="any confirmed"/><some iteratorVariable="row">
+        <in><literalExpression><text>Rows</text></literalExpression></in>
+        <satisfies><literalExpression><text>row.confirmed</text></literalExpression></satisfies>
+      </some></contextEntry>
+    </context>
+  </decision>
+  <decision id="after" name="After cutoff">
+    <informationRequirement><requiredInput href="#rows"/></informationRequirement>
+    <informationRequirement><requiredInput href="#cutoff"/></informationRequirement>
+    <some iteratorVariable="row">
+      <in><literalExpression><text>Rows</text></literalExpression></in>
+      <satisfies><literalExpression><text>date and time(row.stamp) > Cutoff</text></literalExpression></satisfies>
+    </some>
+  </decision>
+</definitions>

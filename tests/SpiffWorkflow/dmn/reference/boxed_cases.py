@@ -15,6 +15,8 @@ def models(tck):
         ('compliance-level-3/1150-boxed-conditional', [('_decision001', 'then'), ('_decision002', 'else')]),
         ('compliance-level-3/1151-boxed-filter', [('_decision001', [3, 4, 5]), ('_decision002', [])]),
         ('compliance-level-3/1152-boxed-for', [('_decision001', [2, 4, 6, 8, 10]), ('_decision002', [])]),
+        ('compliance-level-3/1153-boxed-some', [('_decision001', True), ('_decision002', False), ('_decision007', False)]),
+        ('compliance-level-3/1154-boxed-every', [('_decision001', True), ('_decision002', False), ('_decision007', True)]),
     ]
     for path, decisions in examples:
         directory = tck / path

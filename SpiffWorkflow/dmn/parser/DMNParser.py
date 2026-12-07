@@ -25,6 +25,7 @@ from lxml import etree
 from SpiffWorkflow.bpmn.parser.node_parser import NodeParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.dmn.engine.DMNEngine import DMNEngine
+from SpiffWorkflow.dmn.engine.feel import BFEEL_URI
 from .catalog import ModelGraph
 from .compiler import DecisionCompiler
 
@@ -121,6 +122,9 @@ class DMNParser(NodeParser):
     def legacy_engine(self, node=None):
         if self.node.find('dmn:import', self.nsmap) is not None:
             raise ValueError('A model with imports requires an approved standards binding')
+        if self.node.xpath('boolean(descendant-or-self::dmn:*[@expressionLanguage=$language])',
+                           namespaces=self.nsmap, language=BFEEL_URI):
+            raise ValueError('A B-FEEL declaration requires an approved standards binding')
         self.parse()
         if not self.decision.decisionTables:
             raise ValidationException('Legacy execution requires a decision table', node=node, file_name=self.filename)

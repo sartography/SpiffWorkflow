@@ -8,7 +8,7 @@ import operator
 import re
 from collections import ChainMap
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Context, Decimal, DecimalException, ROUND_HALF_EVEN
 from typing import NamedTuple
 
@@ -19,6 +19,8 @@ _COMPARISONS = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': ope
 _ARITHMETIC = {'+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv}
 _MONTHS = re.compile(r'(-)?P(?:(\d+)Y)?(?:(\d+)M)?')
 _DAYS = re.compile(r'(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,6}))?S)?)?')
+_OFFSET = r'(?:[Zz]|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))'
+_CLOCK = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,6})?' + _OFFSET + '?')
 
 
 class Months(NamedTuple):
@@ -37,6 +39,7 @@ class Function:
     parameters: tuple
     body: tuple
     scope: dict
+    bfeel: bool = False
 
     def bind(self, arguments, names, evaluate_argument):
         if len(arguments) != len(self.parameters):
@@ -52,13 +55,15 @@ class Function:
         return ChainMap(local, self.scope)
 
 
-TYPES = {'number': Decimal, 'boolean': bool, 'string': str, 'date': date,
+TYPES = {'number': Decimal, 'boolean': bool, 'string': str, 'date': date, 'time': time, 'date and time': datetime,
          'days and time duration': timedelta, 'years and months duration': Months, 'list': list, 'context': dict,
          'function': Function}
 _TYPE_NAMES = {kind: name for name, kind in TYPES.items()} | {type(None): 'null', Interval: 'range'}
 
 
 def feel_date(value):
+    if type(value) is datetime:
+        return value.date()
     if type(value) is date:
         return value
     if type(value) is str and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
@@ -66,6 +71,35 @@ def feel_date(value):
             return date.fromisoformat(value)
         except ValueError:
             pass
+    return None
+
+
+def feel_time(value):
+    """Read a FEEL time with an optional fixed UTC offset and up to six fractional digits."""
+    if type(value) is datetime:
+        return value.timetz()
+    if type(value) is time:
+        return value
+    if type(value) is str and _CLOCK.fullmatch(value):
+        return time.fromisoformat(value[:-1] + '+00:00' if value[-1] in 'Zz' else value)
+    return None
+
+
+def feel_datetime(value):
+    """Read a date and time without consulting the host's time zone."""
+    if type(value) is datetime:
+        return value
+    if type(value) is str and len(value) > 10 and value[10] == 'T':
+        day, clock = feel_date(value[:10]), feel_time(value[11:])
+        if day is not None and clock is not None:
+            return datetime.combine(day, clock)
+    return None
+
+
+def fixed_offset(text):
+    """Return a timezone for an XML Schema UTC offset, or None for other strings."""
+    if type(text) is str and re.fullmatch(_OFFSET, text):
+        return feel_time('00:00:00' + text).tzinfo
     return None
 
 
@@ -159,6 +193,13 @@ def read_value(value, spend, depth=0):
         return result
     if kind is list:
         return [read_value(item, spend, depth + 1) for item in value]
+    if kind in (time, datetime):
+        if value.tzinfo is not None and type(value.tzinfo) is not timezone:
+            raise ValueError('FEEL temporal input requires a fixed UTC offset')
+        offset = value.utcoffset()
+        if offset and (abs(offset) > timedelta(hours=14) or offset % timedelta(minutes=1)):
+            raise ValueError('Invalid FEEL time offset')
+        return value
     if kind in (date, timedelta, Months):
         return value
     raise ValueError('Unsupported FEEL value or type')
@@ -186,7 +227,7 @@ def json_value(value, spend, depth=0, *, typed=False):
         value = [json_value(item, spend, depth + 1, typed=typed) for item in value]
     elif kind is dict:
         value = {key: json_value(item, spend, depth + 1, typed=typed) for key, item in value.items()}
-    elif kind is date:
+    elif kind in (date, datetime, time):
         value = value.isoformat()
     elif kind in (Months, timedelta):
         value = _duration_text(value)
@@ -216,6 +257,10 @@ def equal(left, right, spend):
 
 
 def compare(op, left, right):
+    if type(left) is type(right) and type(left) in (time, datetime):
+        if (left.tzinfo is None) != (right.tzinfo is None):
+            return None
+        return _COMPARISONS[op](left, right)
     if type(left) is type(right) and type(left) in (Decimal, str, date, timedelta, Months):
         return _COMPARISONS[op](left, right)
     return None
@@ -248,21 +293,41 @@ def arithmetic(op, left, right):
     try:
         if type(left) is Decimal and type(right) is Decimal:
             return _ARITHMETIC[op](left, right)
+        if op in ('*', '/'):
+            if op == '*' and type(left) is Decimal:
+                left, right = right, left
+            if type(right) is Decimal and type(left) in (Months, timedelta):
+                if type(left) is Months:
+                    scaled = _ARITHMETIC[op](Decimal(left.count), right)
+                    if scaled.adjusted() > 252:
+                        raise OverflowError
+                    return Months(int(scaled))
+                micros = left // timedelta(microseconds=1)
+                scaled = _ARITHMETIC[op](Decimal(micros), right).to_integral_value()
+                if abs(scaled) < Decimal('8.64e19'):
+                    return timedelta(microseconds=int(scaled))
+            return None
         if op not in ('+', '-'):
             return None
-        if op == '+' and type(right) is date and type(left) in (Months, timedelta):
+        if op == '+' and type(right) in (date, datetime, time) and type(left) in (Months, timedelta):
             left, right = right, left
-        if type(left) is date and type(right) is Months:
+        if type(left) in (date, datetime) and type(right) is Months:
             offset = right.count if op == '+' else -right.count
             year, month = divmod(left.year * 12 + left.month - 1 + offset, 12)
-            return date(year, month + 1, min(left.day, calendar.monthrange(year, month + 1)[1]))
+            return left.replace(year=year, month=month + 1, day=min(left.day, calendar.monthrange(year, month + 1)[1]))
         if type(left) is Months and type(right) is Months:
             return Months(_ARITHMETIC[op](left.count, right.count))
-        if type(left) is date and type(right) is timedelta:
+        if type(left) in (date, datetime) and type(right) is timedelta:
             # Start at midnight, then take the date of the signed result.
             return left + (right if op == '+' else -right)
+        if type(left) is time and type(right) is timedelta:
+            # A clock wraps at midnight. Reduce the duration before adding it.
+            day = datetime.combine(date(1970, 1, 2), left)
+            return _ARITHMETIC[op](day, right % timedelta(days=1)).timetz()
         if ((type(left) is timedelta and type(right) is timedelta) or
-                (op == '-' and type(left) is date and type(right) is date)):
+                (op == '-' and type(left) is type(right) and type(left) in (date, datetime))):
+            if type(left) is datetime and (left.tzinfo is None) != (right.tzinfo is None):
+                return None
             return _ARITHMETIC[op](left, right)
     except (DecimalException, ValueError, OverflowError):
         pass
