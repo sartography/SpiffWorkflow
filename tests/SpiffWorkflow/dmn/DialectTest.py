@@ -50,7 +50,7 @@ class DialectTest(unittest.TestCase):
                 ('true and "x"', None, False), ('false or null', None, False), ('null = null', True, True),
                 ('"a" in [1..100]', None, False), ('sum([])', None, 0), ('sum([1,"1",3])', None, 4),
                 ('1 + null', None, 1), ('null - 6', None, -6), ('22 * "a"', None, 0),
-                ('"minutes: " + 5', None, 'minutes: 5'), ('duration("P1Y") * null', None, 'P0M'),
+                ('duration("P1Y") * null', None, 'P0M'),
                 ('duration("PT1.25S") * 2', 'PT2.5S', 'PT2.5S'),
                 ('string(null)', None, ''), ('date(null)', None, '1970-01-01'),
                 ('date and time("bad")', None, '1970-01-01T00:00:00+00:00'), ('duration("bad")', None, 'P0M'),
@@ -70,6 +70,10 @@ class DialectTest(unittest.TestCase):
                     self.assertEqual(decision(expr, lang).evaluate({}).value, expected)
         with self.assertRaisesRegex(ValueError, 'Unsupported decision expression language'):
             decision('1', 'urn:example:B-FEEL')
+        for lang in (None, FEEL):
+            with self.assertRaisesRegex(ValueError, 'two strings'):
+                decision('"minutes: " + 5', lang).evaluate({})
+        self.assertEqual(decision('"minutes: " + 5', BFEEL).evaluate({}).value, 'minutes: 5')
 
     def test_local_language_declarations_and_functions(self):
         for base, override, expected in ((FEEL, BFEEL, False), (BFEEL, FEEL, None)):

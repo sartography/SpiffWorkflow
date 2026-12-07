@@ -286,7 +286,7 @@ def logic(op, left, right):
 def arithmetic(op, left, right):
     if op == '+' and (type(left) is str or type(right) is str):
         if type(left) is not str or type(right) is not str:
-            return None
+            raise ValueError('FEEL string concatenation requires two strings')
         if len(left) + len(right) > 256:
             raise ValueError('FEEL string exceeds the size limit')
         return left + right
