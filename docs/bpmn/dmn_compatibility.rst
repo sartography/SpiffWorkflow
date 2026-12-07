@@ -2,7 +2,7 @@ DMN compatibility in SpiffWorkflow and Ed
 =========================================
 
 On 7 December 2026 SpiffWorkflow passed **506 of 3,437** execution cases.
-Ed's installed decision-test worker passed **395 of 3,437**. Both ran the
+Ed's installed decision-test worker passed **475 of 3,437**. Both ran the
 same original DMN TCK files. The scorecard measures the bounded FEEL profile.
 Full OMG DMN 1.6 conformance remains unverified for both products at all three levels.
 
@@ -20,13 +20,13 @@ Builds and corpus
   <https://pypi.org/project/SpiffWorkflow/3.2.1a1796650615/>`_ wheel,
   from `engine revision 89e650b <https://github.com/sartography/SpiffWorkflow/commit/89e650bd09729cceb2a7fda0140440c768a30adb>`_.
 * Chromium loaded the Ed production artifact from revision
-  ``9b5d783e2098298f1398cb39854c2c18aa248598``, deployment
-  ``e1989225-382f-48ee-890d-88f1171fab7a``. Its worker SHA-256 is
-  ``f94ea18dec710c89220b8ae3c6cc1b72fa17de2b4fc27a35376ffe6273da465a``.
-  It installed `SpiffWorkflow 3.2.1a1796594839
-  <https://pypi.org/project/SpiffWorkflow/3.2.1a1796594839/>`_ through
-  `spiff-arena-common 0.1.59 <https://pypi.org/project/spiff-arena-common/0.1.59/>`_.
-  The browser measurements used a local copy of that artifact.
+  ``fc095bf66c94225f3b9eca5d1a68c456f1f70b11``, deployment
+  ``6ec39bda-ff65-4ac4-853a-40890a4e380e``. Its worker SHA-256 is
+  ``ab13524b9b8fd3103bee8938809674aa4bc2bfd48db18e9f2d52366c6c5a89d5``.
+  It installed the same published engine through
+  `spiff-arena-common 0.1.60 <https://pypi.org/project/spiff-arena-common/0.1.60/>`_.
+  Chromium ran a local copy of the deployed archive. A separate production
+  build of the same revision reproduced all 28 files byte for byte.
 * The `pinned TCK scoreboard <https://github.com/dmn-tck/tck/blob/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/docs/index.html>`_
   contains 116 Level 2 cases and 3,321 Level 3 cases. Its 172 original suites
   all name models in the DMN 1.5 XML namespace. The suite labels describe
@@ -57,15 +57,15 @@ Builds and corpus
      - 3
      - 0
    * - Ed, import a single TCK case
-     - 3,245
+     - 3,388
      - 3
-     - 189
+     - 46
      - 0
    * - Ed, execute an imported case and check its results
-     - 395
-     - 720
-     - 1,896
-     - 426
+     - 475
+     - 677
+     - 2,083
+     - 202
    * - Trisotech Digital Enterprise Suite 13.2.0, submitted results
      - 3,407
      - 0
@@ -112,16 +112,19 @@ type with allowed values. Both products decline that input type on this
 decision. The original XML gives the expected employment-status sentence.
 `Case 001 and its expectation <https://github.com/dmn-tck/tck/blob/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases/compliance-level-2/0003-input-data-string-allowed-values/0003-input-data-string-allowed-values-test-01.xml>`_.
 
-At Level 3, native execution passed 404 cases and Ed passed 293. All 422 cases
+At Level 3, native execution passed 404 cases and Ed passed 373. All 422 cases
 that passed on the previous native build passed again. Of the 84 additional
 passes, 48 came from FEEL membership tests, 14 from equality tests and ten
-from boxed ``some`` and ``every`` expressions. The Ed results are from its
-earlier release.
+from boxed ``some`` and ``every`` expressions.
+
+Ed retained all 395 execution passes from its 0.1.59 runner. Of its 80 new
+passes, 48 came from membership tests, 14 from equality tests and six from
+boxed ``some`` and ``every`` expressions. Ed also imported 143 more cases.
 
 The native run has an observed failure or explicit limit in **111** families, and two
 further families with only unrun gaps. Ed execution has observed failures or
 limits in **109** families and eight further families with unrun gaps. Across
-both execution boundaries, 113 distinct families have an observed failure or
+both execution boundaries, 111 distinct families have an observed failure or
 limit, 117 have incomplete evidence and 33 passed completely in both products.
 A TCK family is a directory. One missing language operation can affect many
 directories. These counts replace the planning assumption of 8–12 families.
@@ -168,8 +171,8 @@ worker reads above.
      - Ed preserves neighboring boxed logic in its supported mixed models. The original conditional, filter and iterator models in 1150–1154 opened as source. Direct editing of their inner boxes remains a gap. Native and Ed both executed the 0086 local import.
      - Open 1150–1154 to inspect the boxes specified in §10.2.1. For other boxes use context in 0002, list in 1161, relation in 0014, and function in 0030. Run 0085 to check direct service results.
    * - B-FEEL (§11) and model interchange (§§13–14)
-     - The pinned models use FEEL. Separate tests on the published native wheel verified both dialects on fresh and restored workflows, including null handling, fixed-offset times, collection filters and work limits. The measured Ed build predates this engine release.
-     - Run the `paired dialect tests <https://github.com/sartography/SpiffWorkflow/blob/89e650bd09729cceb2a7fda0140440c768a30adb/tests/SpiffWorkflow/dmn/DialectTest.py>`_ on each release. Repeat the Ed worker checks after its package update. Keep exported XML, rendered diagrams and original case expectations for cross-tool exchange.
+     - The pinned models use FEEL. The published native engine and the Ed worker ran paired FEEL and B-FEEL cases on fresh and restored workflows, covering nulls, exact decimals, fixed-offset times, filters and quantifiers. In both dialects the Ed worker preserved the previous value when a work limit stopped a run. Each case passed on retry with the normal limit.
+     - Run the `paired dialect tests <https://github.com/sartography/SpiffWorkflow/blob/89e650bd09729cceb2a7fda0140440c768a30adb/tests/SpiffWorkflow/dmn/DialectTest.py>`_ on each release. In Ed, export and reimport a B-FEEL case, then change its profile to FEEL and verify that Ed rejects it. Round-trip a typed time and timestamp with UTC offsets in a separate case.
 
 See the `pinned TCK models and original expectations <https://github.com/dmn-tck/tck/tree/ce9dbb4fd378cd5e07f38282dd32ad253b22d940/TestCases>`_
 for the numbered families. Section 2.1 makes Java, PMML and ONNX function
@@ -186,6 +189,12 @@ oracle. Five targeted outcomes were observed across two browser scenarios:
 gap, overlap, masked rule, duplicate and an inconclusive dynamic expression.
 A separate assertion located an invalid FEEL cell. The corpus's execution
 count gives no additional diagnostic passes.
+
+Ed's revision comparison identified the changed invoice rule and its workflow
+caller. Raising the threshold from $500 to $1,000 changed the $750 case with
+unchanged bank details from review to approve. The $750 case with changed bank
+details stayed in review. Ed showed the matching rules for both revisions and
+kept the owner's original saved expectations.
 
 The technical pilot rehearsed 17 scenarios across seven hit policies and
 four COLLECT operators. Ed exercised 60 inputs on each side of the policy
