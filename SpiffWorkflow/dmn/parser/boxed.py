@@ -51,7 +51,7 @@ def _name(variable, attribute='name'):
     return name
 
 
-def compile_box(node, variable, names, resolve_type, compile_table):
+def compile_box(node, variable, names, resolve_type, compile_table, *, bfeel=False):
     def typed(expression, variable):
         return _typed(expression, variable, resolve_type)
 
@@ -68,8 +68,9 @@ def compile_box(node, variable, names, resolve_type, compile_table):
         tag = etree.QName(element).localname
         ns = '{%s}' % etree.QName(element).namespace
         if tag == 'literalExpression':
-            feel.check_language(element.get('expressionLanguage'))
-            expression = feel.expression(element.findtext(ns + 'text'), scope, filter_fields=filter_fields)
+            language = element.get('expressionLanguage')
+            expression = feel.expression(element.findtext(ns + 'text'), scope, filter_fields=filter_fields,
+                                         bfeel=bfeel if language is None else feel.check_language(language))
         elif tag in ('encapsulatedLogic', 'functionDefinition'):
             if element.get('kind', 'FEEL') != 'FEEL':
                 raise ValueError('Only FEEL function definitions are supported')
@@ -91,7 +92,7 @@ def compile_box(node, variable, names, resolve_type, compile_table):
                 argument = _one_expression(binding, ('parameter',))
                 bindings[name] = child(argument)
             expression = ('call', target, tuple(bindings.values()), tuple(bindings))
-        elif tag in ('conditional', 'filter', 'for'):
+        elif tag in ('conditional', 'filter', 'for', 'some', 'every'):
             def part(name, names=scope, *, fields=filter_fields):
                 wrapper = element.find(ns + name)
                 if wrapper is None:
@@ -102,9 +103,11 @@ def compile_box(node, variable, names, resolve_type, compile_table):
                 expression = ('conditional', *(part(name) for name in ('if', 'then', 'else')))
             else:
                 name = 'item' if tag == 'filter' else _name(element, 'iteratorVariable')
-                body = part('match' if tag == 'filter' else 'return', set(scope) | {name},
-                            fields=filter_fields or tag == 'filter')
+                predicate = {'filter': 'match', 'for': 'return', 'some': 'satisfies', 'every': 'satisfies'}[tag]
+                body = part(predicate, set(scope) | {name}, fields=filter_fields or tag == 'filter')
                 expression = (tag, part('in'), name, body)
+                if tag in ('some', 'every'):
+                    expression += (bfeel,)
         elif tag == 'decisionTable':
             expression = ('table', compile_table(element, scope))
         elif tag == 'list':

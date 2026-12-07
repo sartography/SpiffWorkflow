@@ -8,8 +8,9 @@ import re
 from collections import ChainMap
 from decimal import Decimal, DecimalException
 
-from .feel_values import (DECIMAL128, TYPES, Function, Interval, RecordType, arithmetic, check_type, compare, contains, duration,
-                          equal, feel_date, logic)
+from .feel_builtins import ARITIES, bfeel_arithmetic, builtin, default_value
+from .feel_values import (DECIMAL128, TYPES, Function, Interval, RecordType, arithmetic, check_type, compare,
+                          contains, equal, logic)
 
 
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
@@ -19,6 +20,7 @@ _TOKEN = re.compile(r'\s+|"(?:[^"\\\x00-\x1f]|\\.)*"|' + NUMBER.pattern +
 CONSTANTS = {'true': True, 'false': False, 'null': None}
 _FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
               ('20191111', '20211108', '20230324', '20240513')}
+BFEEL_URI = 'https://www.omg.org/spec/DMN/20240513/B-FEEL/'
 _ORDER = {'or': 1, 'and': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, 'in': 3,
           '+': 4, '-': 4, '*': 5, '/': 5}
 MAX_CALL_DEPTH = 16
@@ -34,8 +36,12 @@ def parameters(items):
 
 
 def check_language(language):
-    if language not in (None, 'FEEL', 'feel') and language not in _FEEL_URIS:
-        raise ValueError(f'Unsupported decision expression language: {language!r}. Expected FEEL')
+    """Return whether an explicit language declaration selects the business dialect."""
+    if language == BFEEL_URI:
+        return True
+    if language in (None, 'FEEL', 'feel') or language in _FEEL_URIS:
+        return False
+    raise ValueError(f'Unsupported decision expression language: {language!r}. Expected FEEL or the DMN 1.6 B-FEEL URI')
 
 
 class Parser:
@@ -75,7 +81,7 @@ class Parser:
             key = self.take()
             if not NAME.fullmatch(key):
                 raise ValueError('Expected a simple FEEL context key')
-            while NAME.fullmatch(self.next) and self.next not in _ORDER and self.next not in ('then', 'else'):
+            while NAME.fullmatch(self.next) and self.next not in _ORDER and self.next not in ('then', 'else', 'satisfies'):
                 key += ' ' + self.take()
             node = ('path', node, key)
         while _ORDER.get(self.next, 0) >= minimum:
@@ -113,6 +119,31 @@ class Parser:
         finally:
             self.names = outer
 
+    def quantified(self, kind):
+        bindings = []
+        outer = self.names
+        try:
+            while True:
+                words = []
+                while NAME.fullmatch(self.next) and self.next != 'in':
+                    words.append(self.take())
+                if not words:
+                    raise ValueError('Expected a quantified FEEL variable')
+                name = ' '.join(words)
+                self.expect('in')
+                bindings.append((name, self.expression()))
+                self.names = set(self.names) | {name}
+                if self.next != ',':
+                    break
+                self.take()
+            self.expect('satisfies')
+            body = self.expression()
+            for name, source in reversed(bindings):
+                body = (kind, source, name, body)
+            return body
+        finally:
+            self.names = outer
+
     def call(self, target):
         self.expect('(')
         names, arguments = [], []
@@ -138,6 +169,8 @@ class Parser:
     def primary(self, token):
         if token == 'function' and self.next == '(':
             return self.function()
+        if token in ('some', 'every') and token not in self.names:
+            return self.quantified(token)
         if token == 'if' and token not in self.names:
             condition = self.expression()
             self.expect('then')
@@ -189,18 +222,18 @@ class Parser:
                 if not NAME.fullmatch(word):
                     break
                 name += word if name.endswith('.') else ' ' + word
-                if name in self.names:
+                if name in self.names or (name in ARITIES and self.tokens[pos + 1] == '('):
                     token, self.pos = name, pos + 1
             if self.next == '(' and token not in self.names:
-                if token not in ('date', 'duration', 'not'):
+                if token not in ARITIES:
                     raise ValueError(f'Unsupported FEEL function {token!r}')
-                self.take()
-                argument = self.expression()
-                self.expect(')')
-                return (token, argument)
+                _, _, arguments, names = self.call(None)
+                if names or len(arguments) not in ARITIES[token]:
+                    raise ValueError(f'Unsupported arguments for FEEL function {token!r}')
+                return ('builtin', token, arguments)
             if token not in self.names:
                 if self.filter_fields:
-                    while NAME.fullmatch(self.next) and self.next not in _ORDER and self.next not in ('then', 'else'):
+                    while NAME.fullmatch(self.next) and self.next not in _ORDER and self.next not in ('then', 'else', 'satisfies'):
                         token += ' ' + self.take()
                     return ('field', token)
                 raise ValueError(f'missing information requirement for {token!r}')
@@ -208,15 +241,15 @@ class Parser:
         raise ValueError(f'Unsupported FEEL expression at {token!r}')
 
 
-def expression(text, names, *, filter_fields=False):
+def expression(text, names, *, filter_fields=False, bfeel=False):
     parser = Parser(text, names, filter_fields)
     node = parser.expression()
     if parser.next:
         raise ValueError(f'Unexpected FEEL token {parser.next!r}')
-    return node
+    return ('bfeel', node) if bfeel else node
 
 
-def unary_tests(text, names):
+def unary_tests(text, names, *, bfeel=False):
     if text is None:
         return ()
     parser = Parser(text, names)
@@ -225,21 +258,26 @@ def unary_tests(text, names):
     tests = []
     while True:
         op = parser.take() if parser.next in ('<', '<=', '>', '>=', '=', '!=') else '='
-        tests.append((op, parser.expression()))
+        node = parser.expression()
+        tests.append((op, ('bfeel', node) if bfeel else node))
         if not parser.next:
             return tuple(tests)
         parser.expect(',')
 
 
-def evaluate(node, scope, spend, depth=0, calls=0):
+def evaluate(node, scope, spend, depth=0, calls=0, bfeel=False):
     if depth > 192:
         raise ValueError('FEEL expression nesting limit exceeded')
     spend()
 
     def child(expression, local=scope):
-        return evaluate(expression, local, spend, depth + 1, calls)
+        return evaluate(expression, local, spend, depth + 1, calls, bfeel)
 
     op, *args = node
+    if op == 'bfeel':
+        return evaluate(args[0], scope, spend, depth + 1, calls, True)
+    if op == 'builtin':
+        return builtin(args[0], [child(arg) for arg in args[1]], spend, bfeel)
     if op == 'literal':
         return args[0]
     if op == 'name':
@@ -251,30 +289,49 @@ def evaluate(node, scope, spend, depth=0, calls=0):
         for name in scope:
             spend()
             captured[name] = scope[name]
-        return Function(args[0], args[1], captured)
+        return Function(args[0], args[1], captured, bfeel)
     if op == 'call':
         target, arguments, names = args
         if calls >= MAX_CALL_DEPTH:
             raise ValueError('FEEL function call depth limit exceeded')
 
         def operand(expression):
-            return evaluate(expression, scope, spend, depth + 1, calls + 1)
+            return evaluate(expression, scope, spend, depth + 1, calls + 1, bfeel)
 
         function = operand(target)
         if not isinstance(function, Function):
             raise ValueError('Expected a FEEL function in the invocation')
         local = function.bind(arguments, names, operand)
-        return evaluate(function.body, local, spend, depth + 1, calls + 1)
+        return evaluate(function.body, local, spend, depth + 1, calls + 1, function.bfeel)
     if op in ('if', 'conditional'):
         condition = child(args[0])
         if op == 'conditional' and type(condition) is not bool:
             raise ValueError('A boxed conditional requires a boolean condition')
         return child(args[1] if condition is True else args[2])
-    if op in ('filter', 'for'):
-        source, name, body = args
+    if op in ('filter', 'for', 'some', 'every'):
+        source, name, body = args[:3]
         values = child(source)
         if type(values) is not list:
             values = [values]
+        if op in ('some', 'every'):
+            # Boxed predicates have their own compiled language. The enclosing
+            # quantifier uses the model language to combine those results.
+            business = args[3] if len(args) == 4 else bfeel
+            decisive = op == 'some'
+            result = not decisive
+            for item in values:
+                value = child(body, ChainMap({name: item}, scope))
+                if len(args) == 4 and value is not None and type(value) is not bool:
+                    raise ValueError(f'A boxed {op} requires a boolean predicate')
+                if business and type(value) is not bool:
+                    value = False
+                if value is decisive:
+                    if len(args) == 3:
+                        return decisive
+                    result = decisive
+                elif type(value) is not bool and result is not decisive:
+                    result = None
+            return result
         result = []
         for item in values:
             local = ChainMap({name: item}, scope)
@@ -283,7 +340,7 @@ def evaluate(node, scope, spend, depth=0, calls=0):
             value = child(body, local)
             if op == 'for':
                 result.append(value)
-            elif type(value) is not bool:
+            elif value is not None and type(value) is not bool:
                 raise ValueError('A boxed filter requires a boolean match')
             elif value:
                 result.append(item)
@@ -308,12 +365,6 @@ def evaluate(node, scope, spend, depth=0, calls=0):
         return check_type(left, args[1])
     if op == 'path':
         return left.get(args[1]) if type(left) is dict else None
-    if op == 'date':
-        return feel_date(left)
-    if op == 'duration':
-        return duration(left)
-    if op == 'not':
-        return not left if type(left) is bool else None
     if op in ('positive', 'negative'):
         return (left if op == 'positive' else -left) if type(left) is Decimal else None
     if (op == 'and' and left is False) or (op == 'or' and left is True):
@@ -322,19 +373,24 @@ def evaluate(node, scope, spend, depth=0, calls=0):
     if op == 'range':
         return Interval(left, right, args[2], args[3])
     if op in ('and', 'or'):
-        return logic(op, left, right)
+        value = logic(op, left, right)
+        return default_value(op, False) if bfeel and value is None else value
     if op == 'in':
-        return contains(right, left, spend)
+        value = contains(right, left, spend)
+        return default_value(op, False) if bfeel and value is None else value
     if op in ('=', '!=', '<', '<=', '>', '>='):
-        return relation(op, left, right, spend)
-    return arithmetic(op, left, right)
+        return relation(op, left, right, spend, bfeel)
+    return bfeel_arithmetic(op, left, right) if bfeel else arithmetic(op, left, right)
 
 
-def relation(op, left, right, spend):
+def relation(op, left, right, spend, bfeel=False):
     if op in ('=', '!='):
         same = equal(left, right, spend)
+        if bfeel and same is None:
+            return default_value(op, op == '!=')
         return not same if op == '!=' and same is not None else same
-    return compare(op, left, right)
+    value = compare(op, left, right)
+    return default_value(op, False) if bfeel and value is None else value
 
 
 def matches(left, tests, scope, spend):
@@ -343,7 +399,7 @@ def matches(left, tests, scope, spend):
         if op == '=' and type(right) is Interval:
             result = contains(right, left, spend)
         else:
-            result = relation(op, left, right, spend)
+            result = relation(op, left, right, spend, node[0] == 'bfeel')
         if result is True:
             return True
     return not tests

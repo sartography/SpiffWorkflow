@@ -190,8 +190,30 @@ checks membership. The rule test ``[10..20)`` includes 10 and excludes 20.
 A missing context key yields ``null``. A missing required input stops the decision.
 
 Use ``date("2026-12-28") + duration("P7D")`` for a calendar cutoff.
-The supported dates have no timezone. Durations are either years and months or days
-and time with up to six fractional digits for seconds. Workflow results use ISO text for these values.
+Use ``date and time("2024-02-29T18:00:00+05:30")`` for a timestamp and
+``time("18:00:00+05:30")`` for a time of day. The pilot accepts local clock
+values, UTC and numeric offsets up to 14 hours, with up to six fractional
+digits. Results retain the offset as ISO text. A typed result also identifies
+``time`` or ``date and time``. Dates have no time zone. Durations are either
+years and months or days and time. The latter supports microseconds.
+
+Calendar functions include ``day of week``, ``day of year``, ``month of year``
+and ISO ``week of year``. For example, ``day of year(date(2024, 2, 29))``
+returns 60. Use ``date and time(date("2024-02-29"), time("18:00:00"), "+05:30")``
+to set the offset on a local clock. Regional time zone identifiers are outside
+this fixed-offset subset.
+
+The standards binding uses FEEL by default. To select the DMN 1.6 B-FEEL
+pilot, set ``expressionLanguage="https://www.omg.org/spec/DMN/20240513/B-FEEL/"``
+on ``definitions`` or a supported literal expression or unary test. A local
+declaration overrides the model default. A called function uses its defining
+dialect. The saved model and its imported documents retain their declarations.
+
+For example, ``not(null)`` returns null in FEEL and false in B-FEEL.
+``sum([1, null, 3])`` returns null in FEEL and 4 in B-FEEL. An invalid
+``time()`` conversion returns null in FEEL and midnight UTC in B-FEEL. A
+missing context property remains null in both. Both dialects enforce the
+same input types, JSON precision checks, work limits and deadline.
 
 Calculations use 34-digit decimal arithmetic. For example, ``0.10 * 3 * 0.90``
 produces the JSON number ``0.27``. A result must retain its decimal value when
@@ -224,6 +246,12 @@ order. An empty collection returns an empty list. A single value is treated as
 a collection of one item. In the ``reusable_fee.dmn`` test model, the same
 function returns 8 for the single fee and prices each nonnegative amount in
 the batch. For input ``[4, -2, 0, 4, 3]``, the batch returns ``[12, 0, 12, 9]``.
+
+A filter can use a quantified condition such as ``some n in slots satisfies
+n > 0``. Boxed ``some`` and ``every`` bind their variable to each item for
+the ``satisfies`` condition. On an empty collection, ``some`` returns false
+and ``every`` returns true. The predicate, temporal conversions and collection
+iterations all use the enclosing decision's work budget.
 
 To keep FEEL types across a JSON boundary, select the result format on the binding::
 

@@ -55,6 +55,8 @@ jobs:
             TestCases/compliance-level-3/1150-boxed-conditional
             TestCases/compliance-level-3/1151-boxed-filter
             TestCases/compliance-level-3/1152-boxed-for
+            TestCases/compliance-level-3/1153-boxed-some
+            TestCases/compliance-level-3/1154-boxed-every
       - name: Check hit policies with Apache KIE and SpiffWorkflow
         env:
           TCK_DIR: ${{ github.workspace }}/dmn-tck/TestCases/compliance-level-2

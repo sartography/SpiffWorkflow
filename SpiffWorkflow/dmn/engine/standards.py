@@ -9,12 +9,16 @@ from time import monotonic
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import feel
-from .feel_values import DECIMAL128, TYPES, Interval, RecordType, arithmetic, check_type, duration, equal, feel_date, json_value, read_value
+from .feel_builtins import sum_values, warning_scope
+from .feel_values import (DECIMAL128, TYPES, Interval, RecordType, check_type, duration, equal, feel_date,
+                          feel_datetime, feel_time, json_value, read_value)
 
 if TYPE_CHECKING:
     from ..specs.model import DmnSource
 
 _WORK_LIMIT = 262144
+_TEMPORAL_INPUTS = {'date': feel_date, 'time': feel_time, 'date and time': feel_datetime,
+                    'days and time duration': duration, 'years and months duration': duration}
 
 
 class BoxedExpression(NamedTuple):
@@ -23,6 +27,7 @@ class BoxedExpression(NamedTuple):
     source: 'DmnSource'
     source_digest: str
     expression: tuple
+    expression_language: str | None = None
 
 
 class DecisionResult(NamedTuple):
@@ -76,6 +81,7 @@ class StandardsDecision:
     hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY', 'RULE ORDER', 'OUTPUT ORDER')
     collect_aggregations = ('SUM', 'COUNT', 'MIN', 'MAX')
     expression_language = 'FEEL'
+    expression_languages = ('FEEL', 'B-FEEL')
 
     def __init__(self, table, output_path, cancelled=None, *, dependencies=None, required_inputs=None,
                  functions=None, result_format='json', input_arguments=None, scope_names=()):
@@ -92,6 +98,12 @@ class StandardsDecision:
         self.dependencies = tuple((dependencies or {}).items())
         self.functions = functions or {}
         self.required_inputs = required_inputs or {}
+        bfeel = feel.check_language(table.expression_language)
+        self.expression_language = 'B-FEEL' if bfeel else 'FEEL'
+
+        def dialect(declaration):
+            return bfeel if declaration is None else feel.check_language(declaration)
+
         if isinstance(table, BoxedExpression):
             return
         self.decision_table = table
@@ -105,7 +117,6 @@ class StandardsDecision:
         if not table.outputs or width > 32 or len(table.rules) > 1024 or width * len(table.rules) > 16384:
             raise ValueError("Decision table exceeds the supported dimensions")
 
-        feel.check_language(table.expression_language)
         # Older, standalone tables declare their inputs through simple input columns.
         self.required_inputs = (required_inputs if required_inputs is not None else
                                 {col.expression: col.typeRef for col in table.inputs
@@ -114,16 +125,21 @@ class StandardsDecision:
         if any(col.typeRef and col.typeRef not in TYPES for col in (*table.inputs, *table.outputs)):
             raise ValueError("Unsupported decision column type")
         self.inputs = {}
+        self.input_keys = {}
+        first_dialects = {}
         self.input_values = []
         for col in table.inputs:
-            feel.check_language(col.expression_language)
-            feel.check_language(col.values_language)
+            language = dialect(col.expression_language)
+            # Reuse identical input expressions only when they also use the same language.
+            key = col.expression if first_dialects.setdefault(col.expression, language) == language else (col.expression, language)
+            self.input_keys[col.id] = key
+            values_bfeel = dialect(col.values_language)
             if col.input_values is not None:
-                self.input_values.append((col.expression, feel.unary_tests(col.input_values, scope)))
-            if col.expression in self.inputs and self.inputs[col.expression][1] != col.typeRef:
+                self.input_values.append((key, feel.unary_tests(col.input_values, scope, bfeel=values_bfeel)))
+            if key in self.inputs and self.inputs[key][1] != col.typeRef:
                 raise ValueError("Conflicting types for the same input")
             try:
-                self.inputs[col.expression] = (feel.expression(col.expression, scope), col.typeRef)
+                self.inputs[key] = (feel.expression(col.expression, scope, bfeel=language), col.typeRef)
             except ValueError as exc:
                 raise ValueError(f"Decision {table.decision_id!r}: {exc}") from exc
         names = tuple(col.name for col in table.outputs)
@@ -133,25 +149,28 @@ class StandardsDecision:
         self.output_values = {}
         defaults = []
         for col in table.outputs:
-            feel.check_language(col.values_language)
-            feel.check_language(col.default_language)
+            values_bfeel = dialect(col.values_language)
+            default_bfeel = dialect(col.default_language)
             if col.output_values is not None:
-                tests = feel.unary_tests(col.output_values, scope)
+                tests = feel.unary_tests(col.output_values, scope, bfeel=values_bfeel)
                 if tests:
                     self.output_values[col.name] = tests
             if col.default_output_entry is not None:
-                defaults.append((col.name, col.typeRef, feel.expression(col.default_output_entry, scope)))
+                defaults.append((col.name, col.typeRef, feel.expression(col.default_output_entry, scope, bfeel=default_bfeel)))
         if table.hit_policy in ('PRIORITY', 'OUTPUT ORDER') and not self.output_values:
             raise ValueError(f"{table.hit_policy} needs a ranked output column")
         self.defaults = defaults if len(defaults) == len(table.outputs) else None
 
         self.rows = []
         for row in table.rules:
+            tests, outputs = [], []
             try:
-                for cell in (*row.inputEntries, *row.outputEntries):
-                    feel.check_language(cell.expression_language)
-                tests = [(cell.input.expression, feel.unary_tests(cell.text, scope)) for cell in row.inputEntries]
-                outputs = [(cell.output.name, cell.output.typeRef, feel.expression(cell.text, scope)) for cell in row.outputEntries]
+                for cell in row.inputEntries:
+                    unary = feel.unary_tests(cell.text, scope, bfeel=dialect(cell.expression_language))
+                    tests.append((self.input_keys[cell.input.id], unary))
+                for cell in row.outputEntries:
+                    operand = feel.expression(cell.text, scope, bfeel=dialect(cell.expression_language))
+                    outputs.append((cell.output.name, cell.output.typeRef, operand))
             except ValueError as exc:
                 raise ValueError(f"Decision {table.decision_id!r}, rule {row.id!r}: {exc}") from exc
             self.rows.append((row.id, tests, outputs))
@@ -173,7 +192,7 @@ class StandardsDecision:
                 remaining -= size
             return completed[decision]
 
-        with localcontext(DECIMAL128):
+        with localcontext(DECIMAL128), warning_scope():
             result = visit(self)
             value = json_value(result.value, budget.spend, typed=self.result_format == 'typed')
             budget.check()
@@ -191,8 +210,8 @@ class StandardsDecision:
             if argument not in data:
                 raise ValueError(f'Decision {self.definition.decision_id!r}: missing required input {name!r}')
             value = read_value(data[argument], spend)
-            if type(value) is str and kind in ('date', 'days and time duration', 'years and months duration'):
-                value = feel_date(value) if kind == 'date' else duration(value)
+            if type(value) is str and kind in _TEMPORAL_INPUTS:
+                value = _TEMPORAL_INPUTS[kind](value)
                 if value is None:
                     raise ValueError(f'Invalid {kind} input {name!r}')
             scope[name] = check_type(value, kind) if isinstance(kind, RecordType) or kind in TYPES else value
@@ -279,10 +298,7 @@ class StandardsDecision:
             values = (output_value(outputs)[0] for _, outputs in matched)
             aggregation = self.decision_table.aggregation
             if aggregation == 'SUM':
-                total = Decimal(0)
-                for value in values:
-                    total = arithmetic('+', total, value)
-                result = keep(total)
+                result = keep(sum_values(values, spend, self.expression_language == 'B-FEEL'))
             elif aggregation == 'COUNT':
                 result = keep(Decimal(sum(1 for _ in values)))
             elif aggregation in ('MIN', 'MAX'):
