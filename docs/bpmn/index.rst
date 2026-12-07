@@ -106,6 +106,14 @@ Supported BPMN Elements
 
    supported
 
+Decision Model and Notation
+---------------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   dmn_compatibility
+
 Camunda Editor Support
 ----------------------
 

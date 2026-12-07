@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 Sartography. SPDX-License-Identifier: LGPL-3.0-or-later -->
+<testCases xmlns="http://www.omg.org/spec/DMN/20160719/testcase"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <modelName>invoice.dmn</modelName>
+  <testCase id="bank-unchanged">
+    <inputNode name="amount"><value xsi:type="xs:decimal">750</value></inputNode>
+    <inputNode name="bankChanged"><value xsi:type="xs:boolean">false</value></inputNode>
+    <resultNode name="Invoice approval"><expected><value xsi:type="xs:string">approve</value></expected></resultNode>
+  </testCase>
+  <testCase id="bank-changed">
+    <inputNode name="amount"><value xsi:type="xs:decimal">750</value></inputNode>
+    <inputNode name="bankChanged"><value xsi:type="xs:boolean">true</value></inputNode>
+    <resultNode name="Invoice approval"><expected><value xsi:type="xs:string">review</value></expected></resultNode>
+  </testCase>
+</testCases>
