@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="nullModel" name="Null check" namespace="urn:spiff:guide:null"
+             expressionLanguage="https://www.omg.org/spec/DMN/20240513/B-FEEL/">
+  <decision id="check" name="Null check">
+    <variable name="Result"/>
+    <literalExpression><text>not(null)</text></literalExpression>
+  </decision>
+</definitions>
