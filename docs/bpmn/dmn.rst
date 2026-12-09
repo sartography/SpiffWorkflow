@@ -59,9 +59,18 @@ decision ID.
   bank details changed, the result stays ``review`` because that outcome ranks
   above ``approve``.
 
-The runner edits one input cell in memory and compares both revisions with the
-fixed cases in ``data/policy_pilots/cases.json``. To inspect the change in an
-editor, save a copy with the edited cell, then authorize and run that revision.
+For each threshold example, the runner edits one input cell in memory and
+compares both revisions with the cases in ``data/policy_pilots/cases.json``.
+To inspect the change in an editor, save a copy with the edited cell, then
+authorize and run that revision.
+
+To test rule order, start again with the original ``queue.dmn``. Enter a
+$12,500 invoice with a missing purchase order and low confidence. Both rows
+match. With the purchase order row first, ``FIRST`` returns ``AP approval``.
+Move the low confidence row above it and run the same invoice. The result
+becomes ``Data quality``. Switch the hit policy to ``UNIQUE`` and run it again.
+The runner initializes the result field to ``previous`` for this check.
+The overlap raises an error and leaves that value in place.
 
 Compare hit policies and COLLECT aggregates
 -------------------------------------------
@@ -114,6 +123,12 @@ order. The runner changes the middle fee to 30 and tests both revisions.
     * - COLLECT MAX
       - ``20``
       - ``30``
+
+To test output priority, use the original fees and enter three units. With
+``OUTPUT ORDER`` and the declared output values ``30, 20, 10``, the result is
+``[20, 20, 10]``. Change only the declared list to ``30, 10, 20``. The result
+becomes ``[10, 20, 20]``. Two rows return 20, so the list contains it twice.
+Switch to ``RULE ORDER`` with those same rows and the result is ``[20, 10, 20]``.
 
 Plain COLLECT keeps duplicates and has no specified output order. At two
 units, two equal rows match, so ANY returns one ``20``. At zero units the

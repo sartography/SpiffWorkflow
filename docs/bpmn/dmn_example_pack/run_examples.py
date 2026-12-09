@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from lxml import etree
+
 from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn import BpmnWorkflow
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
@@ -19,7 +21,7 @@ from SpiffWorkflow.dmn.parser import BpmnDmnParser
 from SpiffWorkflow.spiff.parser import SpiffBpmnParser
 from SpiffWorkflow.spiff.serializer import DEFAULT_CONFIG
 
-from reference.pilot_cases import MATRIX, matrix, pilots
+from reference.pilot_cases import MATRIX, OVERLAP, matrix, pilots
 
 DATA = Path(__file__).resolve().parent / 'data'
 PROCESS = 'Process_bd2e724'
@@ -68,34 +70,38 @@ def check(label, actual, expected):
     print(f'{label}: {json.dumps(actual, sort_keys=True)}')
 
 
+def _check_case(label, decision, xml, inputs, expected, unordered=False):
+    workflow = load_workflow(decision, xml, inputs)
+    if isinstance(expected, dict) and 'error' in expected:
+        try:
+            complete(workflow)
+        except WorkflowTaskException as error:
+            if expected['error'] not in str(error):
+                raise
+            task, = workflow.get_tasks(spec_name=TASK, state=TaskState.ERROR)
+            check(label, task.data['result'], 'previous')
+            print(f'  Expected error: {expected["error"]}')
+        else:
+            raise AssertionError(f'{label}: expected {expected["error"]}')
+        return
+
+    result = complete(workflow)
+    if unordered and isinstance(expected, list):
+        if Counter(result) != Counter(expected):
+            raise AssertionError(f'{label}: expected matching counts for {expected!r}, got {result!r}')
+        print(f'{label}: {json.dumps(result)} (order unspecified)')
+    else:
+        check(label, result, expected)
+
+
 def run_cases(models):
     for model in models:
         name = model.get('name', model['decision'])
         for revision, xml in model_revisions(model).items():
             for case in model['cases']:
                 label = f'{name} / {case["name"]} / {revision}'
-                expected = case[revision]
-                workflow = load_workflow(model['decision'], xml, case['input'])
-                if isinstance(expected, dict) and 'error' in expected:
-                    try:
-                        complete(workflow)
-                    except WorkflowTaskException as error:
-                        if expected['error'] not in str(error):
-                            raise
-                        task, = workflow.get_tasks(spec_name=TASK, state=TaskState.ERROR)
-                        check(label, task.data['result'], 'previous')
-                        print(f'  Expected error: {expected["error"]}')
-                    else:
-                        raise AssertionError(f'{label}: expected {expected["error"]}')
-                    continue
-
-                result = complete(workflow)
-                if model.get('unordered') and isinstance(expected, list):
-                    if Counter(result) != Counter(expected):
-                        raise AssertionError(f'{label}: expected matching counts for {expected!r}, got {result!r}')
-                    print(f'{label}: {json.dumps(result)} (order unspecified)')
-                else:
-                    check(label, result, expected)
+                _check_case(label, model['decision'], xml, case['input'], case[revision],
+                            unordered=model.get('unordered', False))
 
 
 def expressions():
@@ -189,9 +195,39 @@ def snapshots():
 def invoice_pilots():
     run_cases(pilots())
 
+    queue = etree.parse(DATA / 'policy_pilots/queue.dmn')
+    table = queue.find('.//{*}decisionTable')
+    purchase_order, quality = table.findall('{*}rule')
+    inputs = {'amount': 12500, 'missingPO': True, 'lowConfidence': True}
+    _check_case('FIRST / purchase order row first', 'queue', etree.tostring(queue),
+                inputs, 'AP approval')
+
+    purchase_order.addprevious(quality)
+    _check_case('FIRST / low confidence row first', 'queue', etree.tostring(queue),
+                inputs, 'Data quality')
+
+    table.set('hitPolicy', 'UNIQUE')
+    _check_case('UNIQUE / same overlapping queue rows', 'queue', etree.tostring(queue),
+                inputs, OVERLAP)
+
 
 def hit_policies():
     run_cases(matrix(MATRIX))
+
+    fees = etree.parse(DATA / 'policy_pilots/fees.dmn')
+    table = fees.find('.//{*}decisionTable')
+    inputs = {'units': 3}
+    table.set('hitPolicy', 'OUTPUT ORDER')
+    _check_case('OUTPUT ORDER / 20 before 10', 'fees', etree.tostring(fees),
+                inputs, [20, 20, 10])
+
+    table.find('{*}output/{*}outputValues/{*}text').text = '30, 10, 20'
+    _check_case('OUTPUT ORDER / 10 before 20', 'fees', etree.tostring(fees),
+                inputs, [10, 20, 20])
+
+    table.set('hitPolicy', 'RULE ORDER')
+    _check_case('RULE ORDER / same fee rows', 'fees', etree.tostring(fees),
+                inputs, [20, 10, 20])
 
 
 EXAMPLES = {
