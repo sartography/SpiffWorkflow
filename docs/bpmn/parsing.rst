@@ -46,6 +46,8 @@ By default the parser does not validate, but if a validator is passed in, it wil
     from SpiffWorkflow.bpmn.parser import BpmnParser, BpmnValidator
     parser = BpmnParser(validator=BpmnValidator())
 
+.. _reading_dmn_source:
+
 Reading DMN source
 ------------------
 
@@ -64,6 +66,14 @@ were read. A trusted host can supply local schemas through ``dmn_schemas``.
 
 The normative XML files are available with the
 `OMG DMN specifications <https://www.omg.org/spec/DMN/>`_.
+
+See :doc:`dmn` for runnable Business Rule Task, decision service, and
+workflow restore examples.
+
+.. toctree::
+   :hidden:
+
+   dmn
 
 Spec Descriptions
 -----------------

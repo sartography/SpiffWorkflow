@@ -71,3 +71,44 @@ master_doc = 'index'
 
 # Set the fav-icon
 html_favicon = 'favicon.ico'
+
+
+def build_dmn_example_pack(app, exception):
+    """Publish the guide runner with the same fixture files used by the tests."""
+    if exception is not None or app.builder.format != 'html':
+        return
+
+    from pathlib import Path
+    from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+    docs = Path(app.srcdir)
+    tests = docs.parent / 'tests' / 'SpiffWorkflow'
+    dmn = tests / 'dmn'
+    files = {
+        'COPYING': docs.parent / 'COPYING',
+        'run_examples.py': docs / 'bpmn/dmn_example_pack/run_examples.py',
+        'reference/pilot_cases.py': dmn / 'reference/pilot_cases.py',
+        'data/business_rule_task.bpmn': tests / 'spiff/data/business_rule_task.bpmn',
+        'data/business_rules.dmn': tests / 'spiff/data/dmn/business_rules.dmn',
+        'data/named_services/prices.dmn': dmn / 'data/named_services/v1/prices.dmn',
+        'data/named_services/catalog.json': docs / 'bpmn/dmn_example_pack/catalog.json',
+        'data/null_check.dmn': docs / 'bpmn/dmn_example_pack/null_check.dmn',
+    }
+    for fixture in (
+        'policy_pilots/cases.json', 'policy_pilots/queue.dmn', 'policy_pilots/invoice.dmn',
+        'policy_pilots/fees.dmn', 'policy_pilots/desks.dmn', 'reusable_fee.dmn',
+        'bounded_feel/pricing.dmn', 'legacy_spiff_table.json',
+        'named_services/services.dmn', 'named_services/fees.dmn',
+    ):
+        files[f'data/{fixture}'] = dmn / 'data' / fixture
+
+    guide = Path(app.builder.get_outfilename('bpmn/dmn'))
+    with ZipFile(guide.with_name('dmn-examples.zip'), 'w') as archive:
+        for name, source in sorted(files.items()):
+            member = ZipInfo(name)
+            member.compress_type = ZIP_DEFLATED
+            archive.writestr(member, source.read_bytes())
+
+
+def setup(app):
+    app.connect('build-finished', build_dmn_example_pack)

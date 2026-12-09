@@ -1,0 +1,17 @@
+{
+  "urn:example:pricing": {
+    "file": "services.dmn",
+    "version": "v1",
+    "approvedSha256": "46af66f3eef153a9a0f0fc758297e915ae843c2d34540e2ac6ac6e6c13f6a824"
+  },
+  "urn:example:fees": {
+    "file": "fees.dmn",
+    "version": "v1",
+    "approvedSha256": "c8f01f29423605e599ae2f021a6c21d28f37ab8327d6402bcbc313baa2fffa31"
+  },
+  "urn:example:prices": {
+    "file": "prices.dmn",
+    "version": "v1",
+    "approvedSha256": "e33bbae9763fa7ab32c597dc6ba301a78d8bece66a477395c5d04e3b6db365f1"
+  }
+}
