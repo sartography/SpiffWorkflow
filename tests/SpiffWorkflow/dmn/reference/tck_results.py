@@ -178,7 +178,12 @@ def _native(parser, model, catalog, case):
         except PRODUCT_ERRORS as e:
             rejection = _rejection(e)
             return _status('passed') if not expected and rejection[0] == 'failed' else rejection
-        return _status('passed') if len(expected) == len(outputs) and _key(expected) == _key(actual) else _status('failed', f'Expected service outputs {expected!r}, received {actual!r}')
+        # A successful call must return every named output, including null for an expected error.
+        for node in outputs:
+            expected.setdefault(node.get('name'), None)
+        if len(expected) == len(outputs) and _key(expected) == _key(actual):
+            return _status('passed')
+        return _status('failed', f'Expected service outputs {expected!r}, received {actual!r}')
     decisions = {n.get('name', key): key for key, n in model.decisions.items()}
     outcomes = []
     for node in outputs:
