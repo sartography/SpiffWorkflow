@@ -263,6 +263,10 @@ class Workflow:
         self.last_task = task.parent
         return task.reset_branch(data)
 
+    def collect_task_log_extras(self) -> dict:
+        """Return logging details shared by every task in this workflow."""
+        return {}
+
     def collect_log_extras(self, dct: Optional[dict] = None) -> dict:
         """Return logging details for this workflow."""
         extra = dct or {}

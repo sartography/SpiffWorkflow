@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_call_path" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Top" isExecutable="true">
+    <bpmn:startEvent id="TopStart" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="TopStart" targetRef="Embedded" />
+    <bpmn:subProcess id="Embedded">
+      <bpmn:startEvent id="EmbeddedStart" />
+      <bpmn:sequenceFlow id="Flow_2" sourceRef="EmbeddedStart" targetRef="FirstCall" />
+      <bpmn:callActivity id="FirstCall" calledElement="Middle" />
+      <bpmn:sequenceFlow id="Flow_3" sourceRef="FirstCall" targetRef="EmbeddedEnd" />
+      <bpmn:endEvent id="EmbeddedEnd" />
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Embedded" targetRef="SecondCall" />
+    <bpmn:callActivity id="SecondCall" calledElement="Middle" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="SecondCall" targetRef="TopEnd" />
+    <bpmn:endEvent id="TopEnd" />
+  </bpmn:process>
+</bpmn:definitions>

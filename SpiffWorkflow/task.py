@@ -407,6 +407,7 @@ class Task:
             'last_state_change': self.last_state_change,
             'elapsed': 0,
             'parent': None if self.parent is None else self.parent.id,
+            **self.workflow.collect_task_log_extras(),
         }
         if dct is not None:
             extra.update(dct)

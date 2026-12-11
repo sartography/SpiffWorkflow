@@ -18,6 +18,7 @@
 # 02110-1301  USA
 
 from SpiffWorkflow import Workflow
+from SpiffWorkflow.bpmn.specs.mixins.subworkflow_task import CallActivity
 from .task import BpmnTaskIterator
 
 class BpmnBaseWorkflow(Workflow):
@@ -34,6 +35,9 @@ class BpmnBaseWorkflow(Workflow):
     def get_tasks_iterator(self, first_task=None, **kwargs):
         return BpmnTaskIterator(first_task or self.task_tree, **kwargs)
 
+    def collect_task_log_extras(self):
+        return {'call_path': self.call_path}
+
 
 class BpmnSubWorkflow(BpmnBaseWorkflow):
 
@@ -42,6 +46,7 @@ class BpmnSubWorkflow(BpmnBaseWorkflow):
         self.top_workflow = top_workflow
         self.correlations = {}
         self.depth = self._calculate_depth()
+        self.call_path = self._calculate_call_path()
         super().__init__(spec, **kwargs)
 
     @property
@@ -59,6 +64,14 @@ class BpmnSubWorkflow(BpmnBaseWorkflow):
             depth += 1
             current = current.parent_workflow
         return depth
+
+    def _calculate_call_path(self):
+        # The ids of the call activities that led to this workflow, joined by '/'
+        caller = self.top_workflow.get_task_from_id(self.parent_task_id)
+        path = caller.workflow.call_path
+        if isinstance(caller.task_spec, CallActivity):
+            path = f'{path}/{caller.task_spec.name}' if path else caller.task_spec.name
+        return path
 
     def get_task_from_id(self, task_id):
         return self.tasks.get(task_id)

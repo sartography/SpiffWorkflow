@@ -83,6 +83,10 @@ class BpmnWorkflow(BpmnBaseWorkflow):
     def depth(self):
         return 0
 
+    @property
+    def call_path(self):
+        return ''
+
     def create_subprocess(self, my_task, spec_name):
         # This creates a subprocess for an existing task
         subprocess = BpmnSubWorkflow(

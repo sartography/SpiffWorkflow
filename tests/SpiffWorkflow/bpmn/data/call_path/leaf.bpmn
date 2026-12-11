@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_leaf" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Leaf" isExecutable="true">
+    <bpmn:startEvent id="LeafStart" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="LeafStart" targetRef="LeafScript" />
+    <bpmn:scriptTask id="LeafScript">
+      <bpmn:script>x = 1</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="LeafScript" targetRef="LeafEnd" />
+    <bpmn:endEvent id="LeafEnd" />
+  </bpmn:process>
+</bpmn:definitions>

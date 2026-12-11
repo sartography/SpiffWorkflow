@@ -11,6 +11,9 @@ class MockWorkflow:
         self.spec = spec
         self.tasks = {}
 
+    def collect_task_log_extras(self):
+        return {}
+
 
 class TaskTest(unittest.TestCase):
 

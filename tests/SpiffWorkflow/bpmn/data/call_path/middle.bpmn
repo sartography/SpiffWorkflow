@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_middle" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Middle" isExecutable="true">
+    <bpmn:startEvent id="MiddleStart" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="MiddleStart" targetRef="InnerCall" />
+    <bpmn:callActivity id="InnerCall" calledElement="Leaf" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="InnerCall" targetRef="MiddleEnd" />
+    <bpmn:endEvent id="MiddleEnd" />
+  </bpmn:process>
+</bpmn:definitions>
