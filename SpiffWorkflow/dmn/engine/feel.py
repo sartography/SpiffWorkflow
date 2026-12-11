@@ -16,13 +16,13 @@ from .feel_values import (DECIMAL128, TYPES, Function, Interval, RecordType, ari
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
 NUMBER = re.compile(r'(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 _TOKEN = re.compile(r'\s+|"(?:[^"\\\x00-\x1f]|\\.)*"|' + NUMBER.pattern +
-                    r'|[A-Za-z][A-Za-z0-9_]*|\.\.|<=|>=|!=|.', re.DOTALL)
+                    r'|[A-Za-z][A-Za-z0-9_]*|\.\.|\*\*|<=|>=|!=|.', re.DOTALL)
 CONSTANTS = {'true': True, 'false': False, 'null': None}
 _FEEL_URIS = {f'https://www.omg.org/spec/DMN/{date}/FEEL/' for date in
               ('20191111', '20211108', '20230324', '20240513')}
 BFEEL_URI = 'https://www.omg.org/spec/DMN/20240513/B-FEEL/'
 _ORDER = {'or': 1, 'and': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, 'in': 3,
-          '+': 4, '-': 4, '*': 5, '/': 5}
+          '+': 4, '-': 4, '*': 5, '/': 5, '**': 6}
 MAX_CALL_DEPTH = 16
 
 
@@ -178,7 +178,7 @@ class Parser:
             self.expect('else')
             return ('if', condition, yes, self.expression())
         if token in ('-', '+'):
-            return ('negative' if token == '-' else 'positive', self.expression(6))
+            return ('negative' if token == '-' else 'positive', self.expression(7))
         if token in ('[', '(', ']'):
             if token == '[' and self.next == ']':
                 self.take()
@@ -202,6 +202,13 @@ class Parser:
                 items.append(self.expression())
             self.expect(']')
             return ('list', *items)
+        if token == '@' and self.next.startswith('"'):
+            # The string's form selects a date, time, date and time or duration.
+            text = json.loads(self.take())
+            body = text.lstrip('-')
+            kind = ('duration' if body.startswith('P') else 'date and time' if 'T' in body
+                    else 'time' if ':' in body else 'date')
+            return ('builtin', kind, (('literal', text),))
         if token in CONSTANTS:
             return ('literal', CONSTANTS[token])
         if NUMBER.fullmatch(token):
