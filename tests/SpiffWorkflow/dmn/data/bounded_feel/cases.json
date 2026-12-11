@@ -27,6 +27,11 @@
     {"suite": "0072-feel-in", "decision": "string_001_a", "expression": "\"a\" in [\"b\",\"c\",\"d\"]", "expected": false},
     {"suite": "0072-feel-in", "decision": "number_009_b", "expression": "2 in [2..4)", "expected": true},
     {"suite": "0072-feel-in", "decision": "number_009_d", "expression": "4 in [2..4)", "expected": false},
-    {"suite": "0100-arithmetic", "decision": "add_lhs_number_to_rhs_number_005", "expression": "1.2345 + 2.234", "expected": 3.4685}
+    {"suite": "0100-arithmetic", "decision": "add_lhs_number_to_rhs_number_005", "expression": "1.2345 + 2.234", "expected": 3.4685},
+    {"suite": "0100-arithmetic", "decision": "exponent_lhs_number_exp_rhs_number_002", "expression": "5 ** -2", "expected": 0.04},
+    {"suite": "0075-feel-exponent", "decision": "decision_001", "expression": "3 ** 4 ** 5", "expected": 3486784401},
+    {"suite": "0075-feel-exponent", "decision": "decision_001_a", "expression": "-3 ** 2", "expected": 9},
+    {"suite": "0095-feel-day-of-year-function", "decision": "date_002", "expression": "day of year(@\"2019-12-31\")", "expected": 365},
+    {"suite": "0068-feel-equality", "decision": "datetime_012", "expression": "@\"2002-04-02T12:00:00-01:00\" = @\"2002-04-02T17:00:00+04:00\"", "expected": true}
   ]
 }

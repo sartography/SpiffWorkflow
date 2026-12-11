@@ -16,7 +16,14 @@ from typing import NamedTuple
 DECIMAL128 = Context(prec=34, rounding=ROUND_HALF_EVEN, Emin=-6143, Emax=6144, clamp=1)
 MAX_INTEGER = 2**53 - 1
 _COMPARISONS = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
-_ARITHMETIC = {'+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv}
+
+
+def _power(base, exponent):
+    result = DECIMAL128.power(base, exponent)
+    return result if result.is_finite() else None
+
+
+_ARITHMETIC = {'+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv, '**': _power}
 _MONTHS = re.compile(r'(-)?P(?:(\d+)Y)?(?:(\d+)M)?')
 _DAYS = re.compile(r'(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,6}))?S)?)?')
 _OFFSET = r'(?:[Zz]|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))'
