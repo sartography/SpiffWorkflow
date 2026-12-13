@@ -98,6 +98,12 @@ class BoundaryEventJoin(Join, BpmnTaskSpec):
     def __init__(self, wf_spec, name, **kwargs):
         super().__init__(wf_spec, name, **kwargs)
 
+    def _find_tasks(self, my_task):
+        # If a boundary event leads back to the task it is attached to, the task runs again below the same split. That run
+        # has its own split and join, and must not be affected when this one completes.
+        split_task = my_task.find_ancestor(self.split_task)
+        return [t for t in super()._find_tasks(my_task) if t.find_ancestor(self.split_task) == split_task]
+
     def _check_threshold_structured(self, my_task):
         split_task = my_task.find_ancestor(self.split_task)
         if split_task is None:
