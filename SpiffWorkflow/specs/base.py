@@ -222,7 +222,7 @@ class TaskSpec:
         :type  my_task: Task
         :param my_task: The associated task in the task tree.
         :type  seen: list[taskspec]
-        :param seen: A list of already visited tasks.
+        :param seen: The specs of the definite tasks on the path to this task.
         :type  looked_ahead: integer
         :param looked_ahead: The depth of the predicted path so far.
         """
@@ -232,13 +232,20 @@ class TaskSpec:
         if my_task.has_state(mask):
             self._predict_hook(my_task)
 
-        if my_task.has_state(TaskState.PREDICTED_MASK):
-            seen.append(self)
+        if my_task.has_state(TaskState.DEFINITE_MASK):
+            seen = seen + [self]
+            for child in my_task.children:
+                # If a path without any choices leads back to one of its own tasks, all of its tasks are definite and the
+                # prediction would never end. Only the first iteration is certain, because the loop has to be interrupted
+                # at some point, so predict the next one in the same way as the default branch of a choice. It will be
+                # extended when it is reached.
+                if child.state == TaskState.FUTURE and child.task_spec in seen:
+                    child._set_state(TaskState.LIKELY)
 
         look_ahead = my_task.has_state(TaskState.DEFINITE_MASK) or looked_ahead + 1 < self.lookahead
         for child in my_task.children:
-            if child.has_state(mask) and child not in seen and look_ahead:
-                child.task_spec._predict(child, seen[:], looked_ahead + 1, mask)
+            if child.has_state(mask) and look_ahead:
+                child.task_spec._predict(child, seen, looked_ahead + 1, mask)
 
     def _predict_hook(self, my_task):
         # If the task's status is definite, we default to FUTURE for all it's outputs.
