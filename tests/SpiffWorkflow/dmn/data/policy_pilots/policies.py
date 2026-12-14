@@ -6,7 +6,7 @@
 
 def queue(amount, missingPO, lowConfidence, threshold=10_000):
     if missingPO and amount > threshold:
-        return 'AP approval'
+        return 'AP review'
     if lowConfidence:
         return 'Data quality'
     return 'Default'

@@ -200,7 +200,7 @@ def invoice_pilots():
     purchase_order, quality = table.findall('{*}rule')
     inputs = {'amount': 12500, 'missingPO': True, 'lowConfidence': True}
     _check_case('FIRST / purchase order row first', 'queue', etree.tostring(queue),
-                inputs, 'AP approval')
+                inputs, 'AP review')
 
     purchase_order.addprevious(quality)
     _check_case('FIRST / low confidence row first', 'queue', etree.tostring(queue),

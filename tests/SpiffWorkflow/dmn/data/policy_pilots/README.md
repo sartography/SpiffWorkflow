@@ -4,7 +4,7 @@ Use these synthetic invoices to review the same policy change in DMN and Python.
 
 | Decision | Change for the reviewer | Expected result |
 | --- | --- | --- |
-| Document review queue (`queue.dmn`, FIRST) | For an invoice with a missing purchase order, lower the threshold from **over $10,000** to **over $5,000**. | A low-confidence $7,500 invoice with a missing purchase order moves from **Data quality** to **AP approval**. Both rules now match. The AP rule comes first. |
+| Document review queue (`queue.dmn`, FIRST) | For an invoice with a missing purchase order, lower the threshold from **over $10,000** to **over $5,000**. | A low-confidence $7,500 invoice with a missing purchase order moves from **Data quality** to **AP review**. Both rules now match. The AP rule comes first. |
 | Invoice approval (`invoice.dmn`, PRIORITY) | Raise the automatic approval limit from **under $500** to **under $1,000**. | A $750 invoice changes from **review** to **approve** if the supplier’s bank details are unchanged. If the bank details changed, **review** outranks **approve**. |
 
 Each pilot has six cases. They include the exact old and new thresholds. `policies.py` contains the Python versions. For the same change in Python, edit the default `threshold` in the applicable function. In Ed, change the corresponding input cell, save, reopen, and run the Business Rule Task with the saved revision approved. Keep the original model for comparison.
