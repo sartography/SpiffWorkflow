@@ -18,7 +18,7 @@
         <inputEntry id="poThreshold"><text>&gt; 10000</text></inputEntry>
         <inputEntry id="missingPurchaseOrder_missingPO"><text>true</text></inputEntry>
         <inputEntry id="missingPurchaseOrder_lowConfidence"><text>-</text></inputEntry>
-        <outputEntry id="missingPurchaseOrderResult"><text>"AP approval"</text></outputEntry>
+        <outputEntry id="missingPurchaseOrderResult"><text>"AP review"</text></outputEntry>
       </rule>
       <rule id="checkDocument">
         <inputEntry id="checkDocument_amount"><text>-</text></inputEntry>

@@ -52,7 +52,7 @@ decision ID.
 * **FIRST** looks at row order. In ``queue.dmn``, lower the missing purchase
   order threshold from over $10,000 to over $5,000. A $7,500 invoice with low
   confidence and a missing purchase order moves from ``Data quality`` to
-  ``AP approval``. Both rows match after the edit. The AP row comes first.
+  ``AP review``. Both rows match after the edit. The AP row comes first.
 * **PRIORITY** looks at the declared output rank. In ``invoice.dmn``, raise the
   automatic approval limit from under $500 to under $1,000. A $750 invoice
   moves from ``review`` to ``approve`` when bank details are unchanged. If
@@ -66,7 +66,7 @@ authorize and run that revision.
 
 To test rule order, start again with the original ``queue.dmn``. Enter a
 $12,500 invoice with a missing purchase order and low confidence. Both rows
-match. With the purchase order row first, ``FIRST`` returns ``AP approval``.
+match. With the purchase order row first, ``FIRST`` returns ``AP review``.
 Move the low confidence row above it and run the same invoice. The result
 becomes ``Data quality``. Switch the hit policy to ``UNIQUE`` and run it again.
 The runner initializes the result field to ``previous`` for this check.

@@ -2,9 +2,9 @@
   {
     "decision": "queue", "cell": "poThreshold", "before": "> 10000", "after": "> 5000",
     "cases": [
-      {"name": "Two rules match after the edit", "input": {"amount": 7500, "missingPO": true, "lowConfidence": true}, "before": "Data quality", "after": "AP approval"},
-      {"name": "Two rules already match", "input": {"amount": 12500, "missingPO": true, "lowConfidence": true}, "before": "AP approval", "after": "AP approval"},
-      {"name": "At the old threshold", "input": {"amount": 10000, "missingPO": true, "lowConfidence": false}, "before": "Default", "after": "AP approval"},
+      {"name": "Two rules match after the edit", "input": {"amount": 7500, "missingPO": true, "lowConfidence": true}, "before": "Data quality", "after": "AP review"},
+      {"name": "Two rules already match", "input": {"amount": 12500, "missingPO": true, "lowConfidence": true}, "before": "AP review", "after": "AP review"},
+      {"name": "At the old threshold", "input": {"amount": 10000, "missingPO": true, "lowConfidence": false}, "before": "Default", "after": "AP review"},
       {"name": "At the new threshold", "input": {"amount": 5000, "missingPO": true, "lowConfidence": true}, "before": "Data quality", "after": "Data quality"},
       {"name": "Purchase order present", "input": {"amount": 7500, "missingPO": false, "lowConfidence": true}, "before": "Data quality", "after": "Data quality"},
       {"name": "No rule matches", "input": {"amount": 12500, "missingPO": false, "lowConfidence": false}, "before": "Default", "after": "Default"}
