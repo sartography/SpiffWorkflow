@@ -32,10 +32,10 @@ def serializer():
     return BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(DEFAULT_CONFIG))
 
 
-def load_workflow(decision, model_xml, inputs, standards=True):
+def load_workflow(decision, model_xml, inputs, feel=True):
     parser = SpiffBpmnParser()
     parser.add_dmn_str(model_xml)
-    if standards:
+    if feel:
         parser.bind_dmn(decision, ('result',))
     return build_workflow(parser, decision, inputs)
 
@@ -167,7 +167,7 @@ def snapshots():
     saved = serializer().serialize_json(original)
     spec = json.loads(saved)['spec']
     rule = spec['task_specs'][TASK]
-    check('Saved profile', rule['dmn_execution_profile'], 'standards')
+    check('Saved profile', rule['dmn_execution_profile'], 'feel')
     if spec['dmn_models'][rule['dmn_model_ref']]['xml'].encode() != revisions['before']:
         raise AssertionError('Snapshot did not contain the original DMN XML')
 
@@ -178,9 +178,9 @@ def snapshots():
     # Place the historical table in a paused workflow envelope for this example.
     # Existing snapshots already contain the table and go straight to deserialize_json.
     xml = (DATA / 'business_rules.dmn').read_bytes()
-    legacy = pause_at_decision(load_workflow('decision_1', xml, {}, standards=False))
+    legacy = pause_at_decision(load_workflow('decision_1', xml, {}, feel=False))
     check('Trusted legacy Python workflow', complete(legacy, 'answer'), 'Y')
-    paused = pause_at_decision(load_workflow('decision_1', xml, {}, standards=False))
+    paused = pause_at_decision(load_workflow('decision_1', xml, {}, feel=False))
     wire = json.loads(serializer().serialize_json(paused))
     spec = wire['spec']
     spec.pop('dmn_models')

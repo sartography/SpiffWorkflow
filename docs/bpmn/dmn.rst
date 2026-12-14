@@ -2,7 +2,7 @@ Run DMN decisions from BPMN
 ===========================
 
 A BPMN Business Rule Task can call a decision from a DMN model. In the
-standards profile, the host approves the model and binds the decision ID to a
+FEEL profile, the host approves the model and binds the decision ID to a
 workflow output path. The task evaluates the model with the supported FEEL or
 B-FEEL dialect and writes the result to that path. Existing trusted Python
 decision tables use the legacy profile.
@@ -188,7 +188,7 @@ Keep saved workflows on their original model
     python run_examples.py snapshots
 
 The runner pauses the invoice workflow before its Business Rule Task and saves
-the workflow as JSON. The saved specification records the standards profile
+the workflow as JSON. The saved specification records the FEEL profile
 and the complete original XML. It then runs the edited model in a fresh
 workflow and gets ``approve``. A fresh serializer restores the paused
 workflow directly from its JSON and gets the original ``review`` result.
@@ -198,6 +198,6 @@ See :doc:`serialization` for the workflow serializer.
 The same command runs a trusted legacy Python decision and restores a
 historical unversioned table in a synthetic paused workflow. Both return
 ``Y`` for ``question = "X"``. The historical table contains the recorded
-rules and resumes under the legacy profile. Keep untrusted inputs on the
-validated, explicitly bound standards path. Preserve the profile and
+rules and resumes under the legacy profile. Use the validated, explicitly
+bound FEEL profile for untrusted inputs. Preserve the profile and
 definition when restoring saved work.

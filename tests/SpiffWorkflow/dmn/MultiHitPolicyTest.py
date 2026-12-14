@@ -11,7 +11,7 @@ from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 
 from .DecisionGraphTest import GRAPH, load
 from .SingleHitPolicyTest import table
-from .StandardsDecisionTest import ADAPTERS, XML, bind, compound_table, ready
+from .FeelDecisionTest import ADAPTERS, XML, bind, compound_table, ready
 from .reference.policy_cases import fee_models, same_value
 
 
@@ -57,7 +57,7 @@ class MultiHitPolicyTest(unittest.TestCase):
             with self.subTest(op=op):
                 with self.assertRaisesRegex(ValueError, 'requires one output column'):
                     bind(aggregate(op, compound_table()))
-                with self.assertRaisesRegex(ValueError, 'unsupported standards hit policy RULE ORDER'):
+                with self.assertRaisesRegex(ValueError, 'unsupported hit policy RULE ORDER'):
                     bind(aggregate(op).replace(b'COLLECT', b'RULE ORDER'))
 
     def test_aggregates_evaluate_typed_outputs_and_preserve_decimal_precision(self):

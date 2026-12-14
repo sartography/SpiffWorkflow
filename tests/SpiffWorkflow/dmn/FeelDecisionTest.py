@@ -52,7 +52,7 @@ def compound_table():
     return etree.tostring(root)
 
 
-def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=False, decision_id='scores', result_format='json'):
+def ready(adapter, xml=XML, *, cancelled=None, feel=True, trusted_tree=False, decision_id='scores', result_format='json'):
     parser_cls, config, bpmn, process, task_id, ref = adapter
     parser = parser_cls()
     parser.add_bpmn_file(str(DATA.parent.parent / bpmn))
@@ -61,7 +61,7 @@ def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=Fals
         parser.add_dmn_xml(etree.fromstring(source))
     else:
         parser.add_dmn_str(source)
-    if standards:
+    if feel:
         parser.bind_dmn(ref, PATH, cancelled=cancelled, result_format=result_format)
     wf = BpmnWorkflow(parser.get_spec(process))
     wf.get_next_task(state=TaskState.READY).set_data(x=3, rating=4, score=[6],
@@ -75,7 +75,7 @@ def ready(adapter, xml=XML, *, cancelled=None, standards=True, trusted_tree=Fals
     return wf, BpmnWorkflowSerializer(BpmnWorkflowSerializer.configure(config)), task_id
 
 
-class StandardsDecisionTest(unittest.TestCase):
+class FeelDecisionTest(unittest.TestCase):
 
     def test_typed_atoms_and_matches(self):
         decision = bind()
@@ -119,7 +119,7 @@ class StandardsDecisionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'result exceeds'):
             bind(etree.tostring(root)).evaluate({'rating': 2})
         decision = bind()
-        with patch('SpiffWorkflow.dmn.engine.standards.monotonic', side_effect=[0, 2]):
+        with patch('SpiffWorkflow.dmn.engine.feel_decisions.monotonic', side_effect=[0, 2]):
             with self.assertRaisesRegex(ValueError, 'time limit'):
                 decision.evaluate({'rating': 4})
 
@@ -200,9 +200,9 @@ class StandardsDecisionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValidationException, 'declared schema'):
             BpmnDmnParser().add_dmn_str(source)
         for adapter in ADAPTERS:
-            for standards, score, decision_scores in ((False, [6, 2], [6]), (True, [6], [2, 9])):
-                with self.subTest(adapter=adapter[0].__name__, standards=standards):
-                    wf, codec, _ = ready(adapter, source, standards=standards, trusted_tree=True)
+            for feel, score, decision_scores in ((False, [6, 2], [6]), (True, [6], [2, 9])):
+                with self.subTest(adapter=adapter[0].__name__, feel=feel):
+                    wf, codec, _ = ready(adapter, source, feel=feel, trusted_tree=True)
                     saved = codec.serialize_json(wf)
                     original_models = json.loads(saved)['spec']['dmn_models']
                     self.assertIn('editorNote="Reviewed"', next(iter(original_models.values()))['xml'])

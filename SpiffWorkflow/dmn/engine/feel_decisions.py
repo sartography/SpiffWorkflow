@@ -75,7 +75,7 @@ class _Budget:
             self.check()
 
 
-class StandardsDecision:
+class FeelDecision:
     """A compiled decision and its trusted workflow destination. Create with bind_dmn()."""
 
     hit_policies = ('FIRST', 'UNIQUE', 'COLLECT', 'PRIORITY', 'ANY', 'RULE ORDER', 'OUTPUT ORDER')
@@ -110,7 +110,7 @@ class StandardsDecision:
         if table.hit_policy not in self.hit_policies or (table.aggregation is not None and
                 (table.hit_policy != 'COLLECT' or table.aggregation not in self.collect_aggregations)):
             policy = ' '.join(filter(None, (table.hit_policy, table.aggregation)))
-            raise ValueError(f"Decision {table.decision_id!r}: unsupported standards hit policy {policy}")
+            raise ValueError(f"Decision {table.decision_id!r}: unsupported hit policy {policy} in the FEEL profile")
         if table.aggregation and len(table.outputs) != 1:
             raise ValueError(f"Decision {table.decision_id!r}: COLLECT {table.aggregation} requires one output column")
         width = len(table.inputs) + len(table.outputs)
@@ -319,7 +319,7 @@ class StandardsDecision:
         return DecisionResult(result, tuple(rule_id for rule_id, _ in matched)), size
 
 
-class DecisionService(StandardsDecision):
+class DecisionService(FeelDecision):
     """A service exposes the declared output decisions and checks its declared arguments."""
 
     def __init__(self, *args, output_types, **kwargs):

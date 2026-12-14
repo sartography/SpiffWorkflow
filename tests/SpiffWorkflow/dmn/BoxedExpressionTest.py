@@ -9,7 +9,7 @@ from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
 
-from .StandardsDecisionTest import ADAPTERS, DATA, PATH, ready
+from .FeelDecisionTest import ADAPTERS, DATA, PATH, ready
 
 
 QUOTE = (DATA / 'boxed_quote.dmn').read_bytes()

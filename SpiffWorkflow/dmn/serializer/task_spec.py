@@ -21,7 +21,7 @@ from copy import deepcopy
 
 from ...bpmn.serializer.helpers.spec import TaskSpecConverter
 from ..engine.DMNEngine import DMNEngine
-from ..engine.standards import StandardsDecision
+from ..engine.feel_decisions import FeelDecision
 from ..parser.catalog import ModelGraph
 from ..specs.model import DecisionTable, HitPolicy, Input, InputEntry, Output, OutputEntry, Rule
 
@@ -54,19 +54,19 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
         attrs = self.get_default_attributes(spec)
         engine = spec.dmnEngine
         definition = engine.definition
-        standards = isinstance(engine, StandardsDecision)
+        feel = isinstance(engine, FeelDecision)
         if definition.source is None:
-            if standards:
-                raise ValueError("A standards decision requires its source DMN")
+            if feel:
+                raise ValueError("A FEEL decision requires its source DMN")
             original = getattr(engine, 'saved_table', None)
             attrs['decision_table'] = deepcopy(original) if original is not None else self.decision_table_to_dict(definition)
         else:
             attrs.update(dmn_model_ref=definition.source.ref, dmn_namespace=definition.model_namespace,
-                         dmn_decision_id=definition.decision_id, dmn_execution_profile='standards' if standards else 'legacy',
-                         dmn_output_path=list(engine.output_path) if standards else None)
-            if standards and engine.model_graph:
+                         dmn_decision_id=definition.decision_id, dmn_execution_profile='feel' if feel else 'legacy',
+                         dmn_output_path=list(engine.output_path) if feel else None)
+            if feel and engine.model_graph:
                 attrs['dmn_import_graph'] = engine.model_graph.saved()
-            if standards and engine.result_format != 'json':
+            if feel and engine.result_format != 'json':
                 attrs['dmn_result_format'] = engine.result_format
         return attrs
 
@@ -93,7 +93,7 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
             if 'dmn_output_path' not in attrs:
                 raise ValueError("Missing saved DMN output path")
             path = attrs.pop('dmn_output_path')
-            if profile == 'standards' and isinstance(path, list):
+            if profile == 'feel' and isinstance(path, list):
                 graph = None
                 if 'dmn_import_graph' in attrs:
                     graph = ModelGraph.restore(model, attrs.pop('dmn_import_graph'), dmn_models)

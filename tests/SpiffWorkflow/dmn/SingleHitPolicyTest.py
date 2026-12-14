@@ -11,7 +11,7 @@ from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
 
-from .StandardsDecisionTest import ADAPTERS, DATA, XML, bind, compound_table, ready
+from .FeelDecisionTest import ADAPTERS, DATA, XML, bind, compound_table, ready
 
 
 def table(policy, *, source=XML, reverse=False, defaults=()):
@@ -107,7 +107,7 @@ class SingleHitPolicyTest(unittest.TestCase):
         malformed = XML.replace(b'<outputEntry><text>9', b'<outputEntry expressionLanguage="urn:other"><text>if true then 9 else 0')
         with self.assertRaisesRegex(ValidationException, "declares 'urn:other'"):
             engine(malformed)
-        wf, codec, _ = ready(ADAPTERS[0], table('PRIORITY'), standards=False)
+        wf, codec, _ = ready(ADAPTERS[0], table('PRIORITY'), feel=False)
         restored = codec.deserialize_json(codec.serialize_json(wf))
         restored.do_engine_steps()
         self.assertEqual(restored.data['score'], 2)

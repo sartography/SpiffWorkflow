@@ -118,10 +118,9 @@ For example, this binding writes the result under ``decision.scores``::
 
 A paused workflow uses the saved definition even if the model or its approval changes.
 The same serializer can restore the workflow in a new runtime without project files or
-reviewer settings. Its standards decision uses FEEL. Trust saved executable definitions
-as you trust saved Script Tasks.
+reviewer settings. Trust saved executable definitions as you trust saved Script Tasks.
 
-In the standards profile, ``FIRST`` returns the first matching row in table order.
+In the FEEL profile, ``FIRST`` returns the first matching row in table order.
 ``UNIQUE`` permits one match. If two rows match, the engine reports both rule IDs and
 leaves the workflow data intact. A table with no ``hitPolicy`` uses ``UNIQUE``.
 ``PRIORITY`` returns the match with the highest declared output priority. The first
@@ -144,8 +143,7 @@ the minimum is 10 and the maximum is 20. Values must have the same comparable FE
 type (number, string, date, or one kind of duration). A matched null yields null.
 
 When no rule matches, each policy returns the declared default. If any output column
-has no default, the result is ``None`` (JSON ``null``). Earlier standards-profile releases
-returned an empty list for plain ``COLLECT`` in this case.
+has no default, the result is ``None`` (JSON ``null``).
 The task replaces the complete destination in one write. Core callers can use
 ``decision.evaluate(inputs)`` to obtain the value and matching rule IDs without writing
 to a workflow. A host can call ``check_support()`` on a legacy engine before a new run
@@ -183,7 +181,7 @@ as ``{"Total": {"type": "number", "value": "0.31"}}``. The task snapshot stores
 the original documents, versions, import links and graph digest. A cold restore
 uses those documents after the files and catalog have been removed.
 
-The standards profile accepts declared input and decision names, dotted context paths,
+The FEEL profile accepts declared input and decision names, dotted context paths,
 lists, ranges, comparisons, decimal arithmetic, and the three-valued operators
 ``and``, ``or`` and ``not()``. For example, ``customer.tier in ["gold", "silver"]``
 checks membership. The rule test ``[10..20)`` includes 10 and excludes 20.
@@ -203,7 +201,7 @@ returns 60. Use ``date and time(date("2024-02-29"), time("18:00:00"), "+05:30")`
 to set the offset on a local clock. Regional time zone identifiers are outside
 this fixed-offset subset.
 
-The standards binding uses FEEL by default. To select the DMN 1.6 B-FEEL
+An approved binding uses FEEL by default. To select the DMN 1.6 B-FEEL
 pilot, set ``expressionLanguage="https://www.omg.org/spec/DMN/20240513/B-FEEL/"``
 on ``definitions`` or a supported literal expression or unary test. A local
 declaration overrides the model default. A called function uses its defining
@@ -221,7 +219,7 @@ written as a JSON number. Integers must be in the safe range from ``-(2**53 - 1)
 to ``2**53 - 1``. A conversion error leaves the workflow destination intact.
 Intermediate decision values retain their FEEL types until the root decision finishes.
 
-A standards decision can also use a literal expression, a boxed context, a list or
+A FEEL decision can also use a literal expression, a boxed context, a list or
 a relation. A named context entry can use earlier entries. An unnamed final entry
 supplies the result. Otherwise the result contains the named entries. A relation
 returns its rows in order, with column names as keys. The four forms can nest and
