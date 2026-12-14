@@ -10,13 +10,13 @@ decision tables use the legacy profile.
 Download the `DMN example pack <dmn-examples.zip>`_. It contains the model
 files, input cases, expected results, and a runner. Extract it and run the
 following commands from the extracted directory. The examples were verified on
-Python 3.12 and SpiffWorkflow ``3.2.1a1796650615``.
+Python 3.12 and SpiffWorkflow ``3.2.1a1797281299``.
 
 .. code-block:: console
 
     python3.12 -m venv .venv
     source .venv/bin/activate
-    python -m pip install "SpiffWorkflow==3.2.1a1796650615"
+    python -m pip install "SpiffWorkflow==3.2.1a1797281299"
     python run_examples.py all
 
 Each command below runs one section and checks its results. Two invoice models
