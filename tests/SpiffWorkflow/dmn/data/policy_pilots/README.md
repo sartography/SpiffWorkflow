@@ -1,6 +1,6 @@
 # Decision table rehearsal
 
-Use these synthetic invoices to review the same policy change in DMN and Python. The expected results in `cases.json` are fixed before either implementation runs. Each table uses DMN 1.6 and the standards execution profile.
+Use these synthetic invoices to review the same policy change in DMN and Python. The expected results in `cases.json` are fixed before either implementation runs. Each table uses DMN 1.6 and the FEEL execution profile.
 
 | Decision | Change for the reviewer | Expected result |
 | --- | --- | --- |

@@ -38,7 +38,7 @@ class BpmnDmnParser(BpmnParser):
         self._dmn_models = {}
         self.dmn_dependencies = set()
         self._bound_decisions = {}
-        self._standards_refs = set()
+        self._approved_refs = set()
 
     @property
     def dmn_parsers(self):
@@ -88,8 +88,8 @@ class BpmnDmnParser(BpmnParser):
         decision = model.bind(key, output_path, cancelled, result_format=result_format, catalog=catalog)
         self._bound_decisions[identity] = decision
         # A changed registry must never switch an approved reference back to Python.
-        self._standards_refs.add(key)
-        self._standards_refs.update(f'{qualifier}#{key}' for qualifier in (model.namespace, model.filename) if qualifier)
+        self._approved_refs.add(key)
+        self._approved_refs.update(f'{qualifier}#{key}' for qualifier in (model.namespace, model.filename) if qualifier)
         self._invalidate_callers(model)
         return decision
 
@@ -115,15 +115,15 @@ class BpmnDmnParser(BpmnParser):
         return service.invoke(inputs)
 
     def get_engine(self, decision_ref, node):
-        standards = (decision_ref or '').removeprefix('#') in self._standards_refs
-        identity, dmn_parser = self._resolve_decision(decision_ref, node, legacy=not standards)
+        feel = (decision_ref or '').removeprefix('#') in self._approved_refs
+        identity, dmn_parser = self._resolve_decision(decision_ref, node, legacy=not feel)
         if identity in self._bound_decisions:
             decision = self._bound_decisions[identity]
             if (dmn_parser.source_digest != decision.definition.source_digest or
                     decision.model_graph and not decision.model_graph.current()):
                 raise ValueError(f"Decision {decision_ref!r} changed after host approval")
             return decision
-        if standards:
+        if feel:
             raise ValueError(f'Decision {decision_ref!r} changed after host approval')
         if identity[1] in dmn_parser.services:
             raise ValueError(f'Decision service {decision_ref!r} requires host approval')

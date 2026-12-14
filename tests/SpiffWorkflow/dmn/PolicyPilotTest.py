@@ -11,7 +11,7 @@ from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
 
-from .StandardsDecisionTest import ADAPTERS, DATA
+from .FeelDecisionTest import ADAPTERS, DATA
 from .data.policy_pilots import policies
 from .reference.pilot_cases import MATRIX, matrix, pilots
 from .reference.policy_cases import same_value
@@ -76,7 +76,7 @@ class PolicyPilotTest(unittest.TestCase):
     def test_invalid_policy_and_aggregate_fail_before_execution(self):
         source = next(matrix(['FIRST']))['xml']
         invalid = (
-            (source.replace('hitPolicy="FIRST"', 'hitPolicy="FIRST" aggregation="SUM"'), 'unsupported standards hit policy'),
+            (source.replace('hitPolicy="FIRST"', 'hitPolicy="FIRST" aggregation="SUM"'), 'unsupported hit policy'),
             (source.replace('FIRST', 'PRIORITY').replace('<outputValues id="ranks"><text>30, 20, 10</text></outputValues>', ''),
              'ranked output column'),
         )

@@ -12,7 +12,7 @@ from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
 from SpiffWorkflow.dmn.parser.xml import read_dmn_xml
 
-from .StandardsDecisionTest import ADAPTERS, XML, ready
+from .FeelDecisionTest import ADAPTERS, XML, ready
 
 
 class DmnXmlTest(unittest.TestCase):

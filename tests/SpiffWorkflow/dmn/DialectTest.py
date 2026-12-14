@@ -10,7 +10,7 @@ from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 
 from .BoxedExpressionTest import literal, model
 from .DecisionGraphTest import load
-from .StandardsDecisionTest import ADAPTERS, PATH, XML, ready
+from .FeelDecisionTest import ADAPTERS, PATH, XML, ready
 from .reference.dialect_cases import BFEEL, FEEL, models
 
 
@@ -107,17 +107,17 @@ class DialectTest(unittest.TestCase):
             self.assertEqual(bound.evaluate({'rating': 4}).value, expected)
             self.assertIsNone(bound.evaluate({'rating': 0}).value)
 
-    def test_bfeel_xml_requires_a_standards_binding(self):
+    def test_bfeel_xml_requires_a_feel_binding(self):
         for xml in (declared(XML, BFEEL), XML.replace(b'<outputEntry>', f'<outputEntry expressionLanguage="{BFEEL}">'.encode())):
             for adapter in ADAPTERS:
-                with self.subTest(adapter=adapter[0].__name__), self.assertRaisesRegex(Exception, 'approved standards binding'):
-                    ready(adapter, xml, standards=False)
+                with self.subTest(adapter=adapter[0].__name__), self.assertRaisesRegex(Exception, 'approved FEEL binding'):
+                    ready(adapter, xml, feel=False)
 
     def test_temporal_and_collection_operations_use_the_callers_budget(self):
         for fixture in models():
             case = fixture['budget']
             bound = load(fixture['xml'].encode()).bind_dmn(case['decision'], PATH)
-            with patch('SpiffWorkflow.dmn.engine.standards._WORK_LIMIT', case['limit']), self.assertRaisesRegex(ValueError, 'work limit'):
+            with patch('SpiffWorkflow.dmn.engine.feel_decisions._WORK_LIMIT', case['limit']), self.assertRaisesRegex(ValueError, 'work limit'):
                 bound.evaluate(case['input'])
             self.assertEqual(bound.evaluate(case['input']).value, case['expected'])
         rows = list(range(8))
@@ -130,7 +130,7 @@ class DialectTest(unittest.TestCase):
                     b'<decision ', b'<inputData id="rows" name="Rows"><variable name="Rows" typeRef="list"/></inputData><decision ', 1)
                 bound = load(xml).bind_dmn('box', PATH)
                 self.assertIsInstance(bound.evaluate({'Rows': rows}).value, bool)
-                with patch('SpiffWorkflow.dmn.engine.standards._WORK_LIMIT', 32), self.assertRaisesRegex(ValueError, 'work limit'):
+                with patch('SpiffWorkflow.dmn.engine.feel_decisions._WORK_LIMIT', 32), self.assertRaisesRegex(ValueError, 'work limit'):
                     bound.evaluate({'Rows': rows})
                 with self.assertRaisesRegex(ValueError, 'cancelled'):
                     load(xml).bind_dmn('box', PATH, cancelled=lambda: True).evaluate({'Rows': rows})

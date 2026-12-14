@@ -11,11 +11,11 @@ from unittest.mock import patch
 from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn import BpmnWorkflow
 from SpiffWorkflow.bpmn.serializer import BpmnWorkflowSerializer
-from SpiffWorkflow.dmn.engine.standards import DecisionService
+from SpiffWorkflow.dmn.engine.feel_decisions import DecisionService
 from SpiffWorkflow.dmn.parser.catalog import DmnImportError, ModelGraph
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser
 
-from .StandardsDecisionTest import ADAPTERS, DATA
+from .FeelDecisionTest import ADAPTERS, DATA
 from .reference.service_cases import pricing
 from .reference.service_replay import check_replay
 

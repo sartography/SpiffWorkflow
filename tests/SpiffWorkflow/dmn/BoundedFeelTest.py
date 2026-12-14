@@ -10,7 +10,7 @@ from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 
 from .DecisionGraphTest import GRAPH, load
 from .reference import feel_cases
-from .StandardsDecisionTest import ADAPTERS, DATA, XML, bind, ready
+from .FeelDecisionTest import ADAPTERS, DATA, XML, bind, ready
 
 
 def with_output(expression):

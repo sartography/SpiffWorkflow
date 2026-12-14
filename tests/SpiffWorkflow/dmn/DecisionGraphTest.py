@@ -11,10 +11,10 @@ from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn import BpmnWorkflow
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
-from SpiffWorkflow.dmn.engine.standards import StandardsDecision
+from SpiffWorkflow.dmn.engine.feel_decisions import FeelDecision
 from SpiffWorkflow.dmn.parser.BpmnDmnParser import BpmnDmnParser, SCHEMAS
 
-from .StandardsDecisionTest import ADAPTERS, DATA, PATH, XML, ready
+from .FeelDecisionTest import ADAPTERS, DATA, PATH, XML, ready
 
 GRAPH = (DATA / 'decision_graph.dmn').read_bytes()
 EDIT = GRAPH.replace(b'<outputEntry><text>rating', b'<outputEntry><text>9')
@@ -37,8 +37,8 @@ class DecisionGraphTest(unittest.TestCase):
     def test_shared_decision_runs_once_per_call(self):
         model = load()
         root = model.bind_dmn('urn:review#scores', PATH)
-        run = StandardsDecision._evaluate
-        with patch.object(StandardsDecision, '_evaluate', autospec=True, side_effect=run) as calls:
+        run = FeelDecision._evaluate
+        with patch.object(FeelDecision, '_evaluate', autospec=True, side_effect=run) as calls:
             for rating in (4, 7):
                 data = {'rating': rating, 'Base': 'ignore', 'Left': False}
                 self.assertEqual(root.evaluate(data), (report(rating), ('report',)))
@@ -121,7 +121,7 @@ class DecisionGraphTest(unittest.TestCase):
         for ref in ('scores', '#scores', 'urn:spiff:test:scores#scores'):
             with self.subTest(ref=ref), self.assertRaisesRegex(ValueError, 'changed after host approval'):
                 parser.get_engine(ref, None)
-        with self.assertRaisesRegex(ValidationException, 'approved standards binding'):
+        with self.assertRaisesRegex(ValidationException, 'approved FEEL binding'):
             load().get_engine('scores', None)
         single = XML.replace(b'requiredInput href="#ratingInput"', b'requiredDecision href="#elsewhere"')
         self.assertEqual(load(single).get_engine('scores', None).decision_table.decision_id, 'scores')

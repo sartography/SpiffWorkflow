@@ -7,7 +7,7 @@ from lxml import etree
 
 from ..engine import feel
 from ..engine.feel_values import RecordType, TYPES
-from ..engine.standards import BoxedExpression, DecisionService, StandardsDecision
+from ..engine.feel_decisions import BoxedExpression, DecisionService, FeelDecision
 from ..specs.model import Decision
 from .boxed import compile_box, decision_logic
 
@@ -47,7 +47,7 @@ class DecisionCompiler:
 
         def table(element, names):
             definition = model._parse_table(Decision(key, key), element)
-            return StandardsDecision(definition, self.output_path, required_inputs={}, scope_names=names)
+            return FeelDecision(definition, self.output_path, required_inputs={}, scope_names=names)
 
         return compile_box(logic, variable, scope, resolve, table,
                            bfeel=feel.check_language(model.node.get('expressionLanguage')))
@@ -163,6 +163,6 @@ class DecisionCompiler:
             definition = BoxedExpression(key, model.namespace, model.source, model._source_digest, expression,
                                          model.node.get('expressionLanguage'))
             required = inputs
-        return StandardsDecision(definition, self.output_path, self.cancelled, dependencies=dependencies,
+        return FeelDecision(definition, self.output_path, self.cancelled, dependencies=dependencies,
                                  required_inputs=required, functions=functions, result_format=self.result_format,
                                  input_arguments=arguments)

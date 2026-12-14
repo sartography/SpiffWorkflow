@@ -95,7 +95,7 @@ class DMNParser(NodeParser):
         if self.source_digest != self._source_digest:
             self._index_elements()
         if len(self.decisions) != 1:
-            message = 'Multiple decisions require an approved standards binding' if self.decisions else 'No decisions found'
+            message = 'Multiple decisions require an approved FEEL binding' if self.decisions else 'No decisions found'
             raise ValidationException(message, node=self.node, file_name=self.filename)
         decision = next(iter(self.decisions.values()))
         self.decision = self._parse_decision(decision, legacy)
@@ -121,10 +121,10 @@ class DMNParser(NodeParser):
 
     def legacy_engine(self, node=None):
         if self.node.find('dmn:import', self.nsmap) is not None:
-            raise ValueError('A model with imports requires an approved standards binding')
+            raise ValueError('A model with imports requires an approved FEEL binding')
         if self.node.xpath('boolean(descendant-or-self::dmn:*[@expressionLanguage=$language])',
                            namespaces=self.nsmap, language=BFEEL_URI):
-            raise ValueError('A B-FEEL declaration requires an approved standards binding')
+            raise ValueError('A B-FEEL declaration requires an approved FEEL binding')
         self.parse()
         if not self.decision.decisionTables:
             raise ValidationException('Legacy execution requires a decision table', node=node, file_name=self.filename)

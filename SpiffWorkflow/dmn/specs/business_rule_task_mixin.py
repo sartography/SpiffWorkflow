@@ -21,7 +21,7 @@ from SpiffWorkflow.exceptions import SpiffWorkflowException
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
 from SpiffWorkflow.specs.base import TaskSpec
 from SpiffWorkflow.util.deep_merge import DeepMerge
-from ..engine.standards import StandardsDecision
+from ..engine.feel_decisions import FeelDecision
 
 
 def _replace_output(data, path, value):
@@ -44,7 +44,7 @@ class BusinessRuleTaskMixin(TaskSpec):
 
     def _run_hook(self, my_task):
         try:
-            if isinstance(self.dmnEngine, StandardsDecision):
+            if isinstance(self.dmnEngine, FeelDecision):
                 result = self.dmnEngine.evaluate(my_task.data)
                 my_task.data = _replace_output(my_task.data, self.dmnEngine.output_path, result.value)
             else:

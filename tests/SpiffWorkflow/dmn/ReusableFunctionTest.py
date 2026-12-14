@@ -10,7 +10,7 @@ from SpiffWorkflow.dmn.engine.feel import MAX_CALL_DEPTH
 
 from .BoxedExpressionTest import literal, run_box
 from .DecisionGraphTest import load
-from .StandardsDecisionTest import ADAPTERS, DATA, PATH, ready
+from .FeelDecisionTest import ADAPTERS, DATA, PATH, ready
 
 
 PRICING = (DATA / 'reusable_fee.dmn').read_bytes()
@@ -141,7 +141,7 @@ class ReusableFunctionTest(unittest.TestCase):
             b'<text>x + 1</text></literalExpression></encapsulatedLogic><knowledgeRequirement><requiredKnowledge href="#f0"/></knowledgeRequirement>')
         with self.assertRaisesRegex(ValueError, 'cycle'):
             load(cycle).bind_dmn('quote', PATH)
-        with patch('SpiffWorkflow.dmn.engine.standards._WORK_LIMIT', 250):
+        with patch('SpiffWorkflow.dmn.engine.feel_decisions._WORK_LIMIT', 250):
             model = load(PRICING).bind_dmn('quote', PATH)
             self.assertEqual(model.evaluate({'Amounts': [2]}).value, {'one': 8, 'many': [6]})
             with self.assertRaisesRegex(ValueError, 'work limit'):

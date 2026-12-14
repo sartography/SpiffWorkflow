@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 from SpiffWorkflow import TaskState
 from SpiffWorkflow.bpmn.exceptions import WorkflowTaskException
-from SpiffWorkflow.dmn.engine.standards import StandardsDecision
+from SpiffWorkflow.dmn.engine.feel_decisions import FeelDecision
 
 from .SingleHitPolicyTest import table
-from .StandardsDecisionTest import ADAPTERS, DATA, XML, bind, ready
+from .FeelDecisionTest import ADAPTERS, DATA, XML, bind, ready
 
 
 OFFERS = (DATA / 'policy_offers.dmn').read_bytes()
@@ -50,7 +50,7 @@ class RankedHitPolicyTest(unittest.TestCase):
     def test_priority_follows_column_definitions_when_cells_are_bound_by_identity(self):
         source = bind(offers('rank'))
         rows = tuple(row._replace(outputEntries=tuple(reversed(row.outputEntries))) for row in source.decision_table.rules)
-        decision = StandardsDecision(replace(source.decision_table, rules=rows), source.output_path)
+        decision = FeelDecision(replace(source.decision_table, rules=rows), source.output_path)
         self.assertEqual(decision.evaluate({'rating': 2}).value, {'route': 'review', 'level': 1, 'note': 'second'})
 
     def test_declared_values_and_no_match_default(self):
