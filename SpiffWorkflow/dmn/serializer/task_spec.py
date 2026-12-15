@@ -61,8 +61,9 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
             original = getattr(engine, 'saved_table', None)
             attrs['decision_table'] = deepcopy(original) if original is not None else self.decision_table_to_dict(definition)
         else:
+            profile = getattr(engine, 'saved_profile', 'feel') if feel else 'legacy'
             attrs.update(dmn_model_ref=definition.source.ref, dmn_namespace=definition.model_namespace,
-                         dmn_decision_id=definition.decision_id, dmn_execution_profile='feel' if feel else 'legacy',
+                         dmn_decision_id=definition.decision_id, dmn_execution_profile=profile,
                          dmn_output_path=list(engine.output_path) if feel else None)
             if feel and engine.model_graph:
                 attrs['dmn_import_graph'] = engine.model_graph.saved()
@@ -93,7 +94,7 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
             if 'dmn_output_path' not in attrs:
                 raise ValueError("Missing saved DMN output path")
             path = attrs.pop('dmn_output_path')
-            if profile == 'feel' and isinstance(path, list):
+            if profile in ('feel', 'standards') and isinstance(path, list):
                 graph = None
                 if 'dmn_import_graph' in attrs:
                     graph = ModelGraph.restore(model, attrs.pop('dmn_import_graph'), dmn_models)
@@ -101,6 +102,8 @@ class BaseBusinessRuleTaskConverter(TaskSpecConverter):
                     raise ValueError(f'Missing saved DMN import graph for {key!r}')
                 engine = model.bind(key, tuple(path), self.cancelled, result_format=attrs.pop('dmn_result_format', 'json'),
                                     graph=graph)
+                # Keep the original spelling so a save does not break the previous reader.
+                engine.saved_profile = profile
             elif profile == 'legacy' and path is None and 'dmn_result_format' not in attrs and 'dmn_import_graph' not in attrs and key in model.decisions:
                 engine = model.legacy_engine()
             else:

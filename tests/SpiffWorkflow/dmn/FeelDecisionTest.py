@@ -52,7 +52,7 @@ def compound_table():
     return etree.tostring(root)
 
 
-def ready(adapter, xml=XML, *, cancelled=None, feel=True, trusted_tree=False, decision_id='scores', result_format='json'):
+def ready(adapter, xml=XML, *, cancelled=None, feel=True, trusted_tree=False, decision_id='scores', result_format='json', path=PATH):
     parser_cls, config, bpmn, process, task_id, ref = adapter
     parser = parser_cls()
     parser.add_bpmn_file(str(DATA.parent.parent / bpmn))
@@ -62,7 +62,7 @@ def ready(adapter, xml=XML, *, cancelled=None, feel=True, trusted_tree=False, de
     else:
         parser.add_dmn_str(source)
     if feel:
-        parser.bind_dmn(ref, PATH, cancelled=cancelled, result_format=result_format)
+        parser.bind_dmn(ref, path, cancelled=cancelled, result_format=result_format)
     wf = BpmnWorkflow(parser.get_spec(process))
     wf.get_next_task(state=TaskState.READY).set_data(x=3, rating=4, score=[6],
                                                      decision={'scores': [6], 'keep': 7}, unrelated='keep')
@@ -153,6 +153,27 @@ class FeelDecisionTest(unittest.TestCase):
                         self.assertEqual(saved.data['decision']['keep'], 7)
                         self.assertEqual((saved.data['unrelated'], saved.data['score']), ('keep', [6]))
 
+    def test_saved_feel_profile_names_survive_restore_and_resave(self):
+        for adapter in ADAPTERS:
+            wf, codec, task_id = ready(adapter, path=('score',))
+            saved = json.loads(codec.serialize_json(wf))
+            binding = saved['spec']['task_specs'][task_id]
+            self.assertEqual(binding['dmn_execution_profile'], 'feel')
+            for profile in ('standards', 'feel'):
+                with self.subTest(adapter=adapter[0].__name__, profile=profile):
+                    # Before the rename, the same XML-backed decision used 'standards'.
+                    binding['dmn_execution_profile'] = profile
+                    resumed = codec.deserialize_json(json.dumps(saved))
+                    again = json.loads(codec.serialize_json(resumed))
+                    self.assertEqual(again['spec']['dmn_models'], saved['spec']['dmn_models'])
+                    self.assertEqual(again['spec']['task_specs'][task_id], binding)
+                    restored = codec.deserialize_json(json.dumps(again))
+                    with patch.object(restored.script_engine, 'evaluate', side_effect=AssertionError('Python called')):
+                        restored.do_engine_steps()
+                    self.assertTrue(restored.completed)
+                    self.assertEqual(restored.data['score'], [2, 9])
+                    self.assertEqual(restored.data['decision'], {'scores': [6], 'keep': 7})
+
     def test_cancel_failure_and_invalid_path_leave_data_intact(self):
         for adapter in ADAPTERS:
             for failure in ('cancel', 'type', 'late output', 'path'):
@@ -179,6 +200,7 @@ class FeelDecisionTest(unittest.TestCase):
             ({'dmn_namespace': 'wrong'}, 'Unknown saved decision'),
             ({'dmn_decision_id': 'missing'}, 'Unknown saved decision'),
             ({'dmn_execution_profile': 'unknown'}, 'profile'),
+            ({'dmn_execution_profile': 'standards', 'dmn_output_path': None}, 'output path'),
             ({'dmn_output_path': []}, 'workflow keys'),
             ({'dmn_output_path': None}, 'output path'),
             ({'decision_table': {}}, 'exactly one'),
