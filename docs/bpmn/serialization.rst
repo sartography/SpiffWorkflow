@@ -104,12 +104,8 @@ with a model that its original host accepted. A missing model, unknown decision 
 invalid profile stops the restore. An old, unversioned
 ``decision_table`` keeps its recorded definition and legacy behavior when saved again.
 The experimental table format with ``format_version: 1`` is unsupported.
-
-New FEEL decisions use the profile name ``feel``. The reader also accepts the earlier
-name ``standards``. Saving a restored workflow keeps its original profile name.
-Before starting new workflows, install a reader that accepts both names. Keep such
-a reader available for rollback. It must also support the expressions in each
-active workflow, including date literals (``@``) and exponentiation (``**``).
+Install compatible readers before writing new definitions. Rollback requires a reader
+for each format still in use.
 
 Bind a reviewed decision to a workflow output
 ---------------------------------------------
