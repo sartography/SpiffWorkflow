@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="definitions_loop_without_choice" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="loop_without_choice" isExecutable="true">
+    <bpmn:startEvent id="start">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="request" name="Fill Out Request">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="split">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:manualTask id="confirm" name="Confirm Selection">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:intermediateThrowEvent id="throw_reset" name="RESET">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="throw_reset_definition" signalRef="reset" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:boundaryEvent id="confirm_complete" name="COMPLETE" attachedToRef="confirm">
+      <bpmn:outgoing>f7</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="confirm_complete_definition" signalRef="complete" />
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="end_confirm">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:scriptTask id="notify" name="Send Notification">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+      <bpmn:script>notified = True</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="extra_info" name="Add Extra Info">
+      <bpmn:incoming>f8</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:boundaryEvent id="extra_info_reset" name="RESET" attachedToRef="extra_info">
+      <bpmn:outgoing>f10</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="extra_info_reset_definition" signalRef="reset" />
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="end_extra_info">
+      <bpmn:incoming>f10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateThrowEvent id="throw_complete" name="COMPLETE">
+      <bpmn:incoming>f9</bpmn:incoming>
+      <bpmn:outgoing>f11</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="throw_complete_definition" signalRef="complete" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:manualTask id="show_message" name="Show Message">
+      <bpmn:incoming>f11</bpmn:incoming>
+      <bpmn:outgoing>f12</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:endEvent id="end">
+      <bpmn:incoming>f12</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="request" />
+    <bpmn:sequenceFlow id="f2" sourceRef="request" targetRef="split" />
+    <bpmn:sequenceFlow id="f3" sourceRef="split" targetRef="confirm" />
+    <bpmn:sequenceFlow id="f4" sourceRef="split" targetRef="notify" />
+    <bpmn:sequenceFlow id="f5" sourceRef="confirm" targetRef="throw_reset" />
+    <bpmn:sequenceFlow id="f6" sourceRef="throw_reset" targetRef="request" />
+    <bpmn:sequenceFlow id="f7" sourceRef="confirm_complete" targetRef="end_confirm" />
+    <bpmn:sequenceFlow id="f8" sourceRef="notify" targetRef="extra_info" />
+    <bpmn:sequenceFlow id="f9" sourceRef="extra_info" targetRef="throw_complete" />
+    <bpmn:sequenceFlow id="f10" sourceRef="extra_info_reset" targetRef="end_extra_info" />
+    <bpmn:sequenceFlow id="f11" sourceRef="throw_complete" targetRef="show_message" />
+    <bpmn:sequenceFlow id="f12" sourceRef="show_message" targetRef="end" />
+  </bpmn:process>
+  <bpmn:signal id="reset" name="reset" />
+  <bpmn:signal id="complete" name="complete" />
+  <bpmndi:BPMNDiagram id="diagram_loop_without_choice">
+    <bpmndi:BPMNPlane id="plane_loop_without_choice" bpmnElement="loop_without_choice">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="152" y="142" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="request_di" bpmnElement="request">
+        <dc:Bounds x="240" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="split_di" bpmnElement="split">
+        <dc:Bounds x="395" y="135" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="confirm_di" bpmnElement="confirm">
+        <dc:Bounds x="500" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="throw_reset_di" bpmnElement="throw_reset">
+        <dc:Bounds x="402" y="42" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="confirm_complete_di" bpmnElement="confirm_complete">
+        <dc:Bounds x="562" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_confirm_di" bpmnElement="end_confirm">
+        <dc:Bounds x="672" y="212" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="notify_di" bpmnElement="notify">
+        <dc:Bounds x="370" y="270" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="extra_info_di" bpmnElement="extra_info">
+        <dc:Bounds x="530" y="270" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="extra_info_reset_di" bpmnElement="extra_info_reset">
+        <dc:Bounds x="562" y="332" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_extra_info_di" bpmnElement="end_extra_info">
+        <dc:Bounds x="672" y="382" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="throw_complete_di" bpmnElement="throw_complete">
+        <dc:Bounds x="682" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="show_message_di" bpmnElement="show_message">
+        <dc:Bounds x="770" y="270" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
+        <dc:Bounds x="922" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="188" y="160" />
+        <di:waypoint x="240" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="340" y="160" />
+        <di:waypoint x="395" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="445" y="160" />
+        <di:waypoint x="500" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="420" y="185" />
+        <di:waypoint x="420" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="550" y="120" />
+        <di:waypoint x="550" y="60" />
+        <di:waypoint x="438" y="60" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="402" y="60" />
+        <di:waypoint x="290" y="60" />
+        <di:waypoint x="290" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="580" y="218" />
+        <di:waypoint x="580" y="230" />
+        <di:waypoint x="672" y="230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="470" y="310" />
+        <di:waypoint x="530" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="630" y="310" />
+        <di:waypoint x="682" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10">
+        <di:waypoint x="580" y="368" />
+        <di:waypoint x="580" y="400" />
+        <di:waypoint x="672" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11">
+        <di:waypoint x="718" y="310" />
+        <di:waypoint x="770" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f12_di" bpmnElement="f12">
+        <di:waypoint x="870" y="310" />
+        <di:waypoint x="922" y="310" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
