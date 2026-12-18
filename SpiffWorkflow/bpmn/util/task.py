@@ -46,7 +46,7 @@ class BpmnTaskFilter(TaskFilter):
 
 class BpmnTaskIterator(TaskIterator):
 
-    def __init__(self, task, end_at_spec=None, max_depth=1000, depth_first=True, skip_subprocesses=False, task_filter=None, **kwargs):
+    def __init__(self, task, end_at_spec=None, max_depth=None, depth_first=True, skip_subprocesses=False, task_filter=None, **kwargs):
 
         task_filter = task_filter or BpmnTaskFilter(**kwargs)
         super().__init__(task, end_at_spec, max_depth, depth_first, task_filter)
@@ -62,7 +62,7 @@ class BpmnTaskIterator(TaskIterator):
 
         if (task._children or subprocess is not None) and \
             (task.state >= self.min_state or subprocess is not None) and \
-            self.depth < self.max_depth and \
+            not self._at_max_depth() and \
             task.task_spec.name != self.end_at_spec:
             
             # Do not descend into a completed subprocess to look for unfinished tasks.

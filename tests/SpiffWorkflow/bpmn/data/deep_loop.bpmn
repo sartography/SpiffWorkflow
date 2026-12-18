@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_DeepLoop" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="deep_loop" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1">
+      <bpmn:outgoing>Flow_Start</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:scriptTask id="Init" name="Init">
+      <bpmn:incoming>Flow_Start</bpmn:incoming>
+      <bpmn:outgoing>Flow_Init</bpmn:outgoing>
+      <bpmn:script>count = 0</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:intermediateCatchEvent id="Timer_Wait" name="Wait">
+      <bpmn:incoming>Flow_Init</bpmn:incoming>
+      <bpmn:incoming>Flow_Again</bpmn:incoming>
+      <bpmn:outgoing>Flow_Timer</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TimerEventDefinition_Wait">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">"PT0S"</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:manualTask id="Poll" name="Poll">
+      <bpmn:incoming>Flow_Timer</bpmn:incoming>
+      <bpmn:outgoing>Flow_Poll</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:scriptTask id="Count" name="Count">
+      <bpmn:incoming>Flow_Poll</bpmn:incoming>
+      <bpmn:outgoing>Flow_Count</bpmn:outgoing>
+      <bpmn:script>count = count + 1</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="Gateway_Again" name="Again?" default="Flow_Done">
+      <bpmn:incoming>Flow_Count</bpmn:incoming>
+      <bpmn:outgoing>Flow_Again</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Done</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="EndEvent_1">
+      <bpmn:incoming>Flow_Done</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_Start" sourceRef="StartEvent_1" targetRef="Init" />
+    <bpmn:sequenceFlow id="Flow_Init" sourceRef="Init" targetRef="Timer_Wait" />
+    <bpmn:sequenceFlow id="Flow_Timer" sourceRef="Timer_Wait" targetRef="Poll" />
+    <bpmn:sequenceFlow id="Flow_Poll" sourceRef="Poll" targetRef="Count" />
+    <bpmn:sequenceFlow id="Flow_Count" sourceRef="Count" targetRef="Gateway_Again" />
+    <bpmn:sequenceFlow id="Flow_Again" sourceRef="Gateway_Again" targetRef="Timer_Wait">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">count &lt; passes</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Done" sourceRef="Gateway_Again" targetRef="EndEvent_1" />
+  </bpmn:process>
+</bpmn:definitions>
