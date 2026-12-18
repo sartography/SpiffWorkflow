@@ -35,10 +35,12 @@ class DeepLoopTest(BpmnWorkflowTestCase):
     def restore_deep_workflow(self):
         """Serialize and restore a workflow that has done PASSES - 1 passes."""
         if DeepLoopTest.deep_state is None:
+            # Once per test run, the loop runs live past depth 1000 and each pass is checked
             self.run_passes(PASSES - 1)
             DeepLoopTest.deep_state = json.dumps(self.serializer.to_dict(self.workflow))
         self.workflow = self.serializer.from_dict(json.loads(DeepLoopTest.deep_state))
-        self.assertGreater(max(task.depth for task in self.workflow.tasks.values()), 1000)
+        poll = self.workflow.get_next_task(spec_name='Poll', state=TaskState.READY)
+        self.assertGreater(poll.depth, 1000)
 
     def assert_completed(self):
         self.assertTrue(self.workflow.is_completed())
@@ -48,11 +50,6 @@ class DeepLoopTest(BpmnWorkflowTestCase):
         self.assertEqual(len(self.workflow.get_tasks()), len(self.workflow.tasks))
 
     def test_deep_loop(self):
-        self.run_passes(PASSES)
-        self.assertGreater(max(task.depth for task in self.workflow.tasks.values()), 1000)
-        self.assert_completed()
-
-    def test_deep_loop_after_serialization(self):
         self.restore_deep_workflow()
         self.assertFalse(self.workflow.is_completed())
         self.run_passes(1)
