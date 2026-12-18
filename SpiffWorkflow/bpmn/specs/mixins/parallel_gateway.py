@@ -52,10 +52,11 @@ class ParallelGateway(UnstructuredJoin):
 
         def remove_ancestor(task):
             # This traces a tasks parents until it finds a spec in the list of sources
-            if task.task_spec in waiting_inputs:
-                waiting_inputs.remove(task.task_spec)
-            elif task.parent is not None:
-                remove_ancestor(task.parent)
+            while task is not None:
+                if task.task_spec in waiting_inputs:
+                    waiting_inputs.remove(task.task_spec)
+                    return
+                task = task.parent
 
         for task in tasks:
             # Handle the case where the parallel gateway is part of a loop.
