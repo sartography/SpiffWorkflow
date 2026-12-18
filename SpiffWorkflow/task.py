@@ -202,11 +202,12 @@ class Task:
         Returns:
             bool: whether the task is an ancestor of this task
         """
-        if self.parent is None:
-            return False
-        if self.parent == task:
-            return True
-        return self.parent.is_descendant_of(task)
+        current = self.parent
+        while current is not None:
+            if current == task:
+                return True
+            current = current.parent
+        return False
 
     def find_ancestor(self, spec_name: str) -> Optional["Task"]:
         """Search for an ancestor that has a task with a spec of the specified name.
@@ -217,11 +218,12 @@ class Task:
         Returns:
             The first result (or None, if no matching task was found).
         """
-        if self.parent is None:
-            return None
-        if self.parent.task_spec.name == spec_name:
-            return self.parent
-        return self.parent.find_ancestor(spec_name)
+        current = self.parent
+        while current is not None:
+            if current.task_spec.name == spec_name:
+                return current
+            current = current.parent
+        return None
 
     def _add_child(self, task_spec: TaskSpec, state: int = TaskState.MAYBE) -> "Task":
         """Adds a new child and assigns the given TaskSpec to it.
@@ -289,17 +291,26 @@ class Task:
         self._children.append(child.id)
 
     def _drop_children(self, force: bool = False):
-        """Remove this task's children from the tree."""
+        """Remove this task's children from the tree.
 
-        drop = []
-        for child in self.children:
-            if force or child.has_state(TaskState.NOT_FINISHED_MASK):
+        Unless `force` is set, finished children are kept and their unfinished descendants are dropped instead.
+        This uses a stack instead of recursion, so a deep task tree cannot reach the recursion limit.
+        """
+        # Each frame is (task, its remaining children, the children to drop when they are all visited, force).
+        # A missing child is None, so use a separate marker for the end of the children.
+        end = object()
+        frames = [(self, iter(self.children), [], force)]
+        while frames:
+            task, children, drop, drop_all = frames[-1]
+            child = next(children, end)
+            if child is end:
+                frames.pop()
+                for dropped in drop:
+                    task.workflow._remove_task(dropped.id)
+            elif drop_all or child.has_state(TaskState.NOT_FINISHED_MASK):
                 drop.append(child)
             else:
-                child._drop_children()
-
-        for task in drop:
-            self.workflow._remove_task(task.id)
+                frames.append((child, iter(child.children), [], False))
 
     def _set_state(self, value: int) -> None:
         """Force set the state on a task"""
@@ -371,13 +382,16 @@ class Task:
 
     def cancel(self) -> None:
         """Cancels the item if it was not yet completed; recursively cancels its children."""
-        if self.has_state(TaskState.FINISHED_MASK):
-            for child in self.children:
-                child.cancel()
-        else:
-            self._set_state(TaskState.CANCELLED)
-            self._drop_children()
-            self.task_spec._on_cancel(self)
+        # Use a stack instead of recursion, so a deep task tree cannot reach the recursion limit.
+        stack = [self]
+        while stack:
+            task = stack.pop()
+            if task.has_state(TaskState.FINISHED_MASK):
+                stack.extend(reversed(task.children))
+            else:
+                task._set_state(TaskState.CANCELLED)
+                task._drop_children()
+                task.task_spec._on_cancel(task)
 
     def complete(self) -> None:
         """Marks this task complete."""

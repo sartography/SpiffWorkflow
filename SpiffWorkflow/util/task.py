@@ -179,7 +179,7 @@ class TaskFilter:
 class TaskIterator:
     """Default task iteration class."""
 
-    def __init__(self, task, end_at_spec=None, max_depth=1000, depth_first=True, task_filter=None, **kwargs):
+    def __init__(self, task, end_at_spec=None, max_depth=None, depth_first=True, task_filter=None, **kwargs):
         """Iterate over the task tree and return the tasks matching the filter parameters.
 
         Args:
@@ -187,7 +187,8 @@ class TaskIterator:
 
         Keyword Args:
             end_at (str):stop when a task spec with this name is reached
-            max_depth (int): stop when this depth is reached
+            max_depth (int): stop when this depth is reached (default: no limit); the iterator's `depth`
+                attribute is only kept up to date when this is given
             depth_first (bool): return results in depth first order
             task_filter (`TaskFilter`): return only tasks matching this filter
         
@@ -231,7 +232,7 @@ class TaskIterator:
         task = self.task_list.pop(0)
         if task._children and \
             task.state >= self.min_state and \
-            self.depth < self.max_depth and \
+            not self._at_max_depth() and \
             task.task_spec.name != self.end_at_spec:
             
             if self.depth_first:
@@ -244,8 +245,13 @@ class TaskIterator:
     
         return task
 
+    def _at_max_depth(self):
+        return self.max_depth is not None and self.depth >= self.max_depth
+
     def _update_depth(self, task):
 
+        if self.max_depth is None:
+            return
         if self.depth_first:
             # Since we visit the children before siblings, we always increment depth when adding children
             self.depth += 1
@@ -260,6 +266,8 @@ class TaskIterator:
 
     def _handle_leaf_depth(self, task):
 
+        if self.max_depth is None:
+            return
         ancestor = self.task_list[0].parent
         current = task.parent
         while current is not None and current != ancestor:

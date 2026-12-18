@@ -292,12 +292,20 @@ class Workflow:
             self.update_waiting_tasks()
 
     def _remove_task(self, task_id: UUID) -> None:
-        task = self.tasks[task_id]
-        for child in task.children:
-            self._remove_task(child.id)
-        task.parent._children.remove(task.id)
-        self.tasks.pop(task_id)
-        self._task_removed_notify(task)
+        # Remove the task and its descendants, children first. This uses a stack instead of recursion,
+        # so a deep task tree cannot reach the recursion limit.
+        # Children are found by id when they are reached, because removing a task can change the tree.
+        stack = [(task_id, None)]
+        while stack:
+            current_id, task = stack.pop()
+            if task is not None:
+                task.parent._children.remove(task.id)
+                self.tasks.pop(task.id)
+                self._task_removed_notify(task)
+            else:
+                task = self.tasks[current_id]
+                stack.append((current_id, task))
+                stack.extend((child.id, None) for child in reversed(task.children))
 
     def _task_removed_notify(self, task: Task) -> None:
         """Called after a task has been removed from the workflow."""
