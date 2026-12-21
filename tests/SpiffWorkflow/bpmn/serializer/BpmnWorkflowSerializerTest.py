@@ -1,5 +1,3 @@
-# Copyright (C) 2026 omrzk
-
 import unittest
 import os
 import json

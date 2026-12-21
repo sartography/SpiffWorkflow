@@ -1,5 +1,4 @@
 # Copyright (C) 2023 Sartography
-# Copyright (C) 2026 omrzk
 #
 # This file is part of SpiffWorkflow.
 #
