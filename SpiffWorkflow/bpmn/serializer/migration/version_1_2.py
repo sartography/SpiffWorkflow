@@ -108,7 +108,7 @@ def create_data_objects_and_io_specs(dct):
             obj['typename'] = 'DataObject'
         data_inputs = spec.pop('data_inputs', [])
         data_outputs = spec.pop('data_outputs', [])
-        if len(data_outputs) > 0 or len(data_outputs) > 0:
+        if len(data_inputs) > 0 or len(data_outputs) > 0:
             for item in data_inputs:
                 item['typename'] = 'TaskDataReference'
             for item in data_outputs:
