@@ -16,7 +16,7 @@ class MultipleEventDefinition(EventDefinition):
             if event.event_definition in event_definitions:
                 event_definitions.remove(event.event_definition)
 
-        for event_definition in event_definitions:
+        for event_definition in list(event_definitions):
             if isinstance(event_definition, TimerEventDefinition):
                 if event_definition.has_fired(my_task):
                     event_definitions.remove(event_definition)
